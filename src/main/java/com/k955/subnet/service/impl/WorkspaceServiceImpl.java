@@ -130,8 +130,8 @@ public class WorkspaceServiceImpl implements WorkspaceService {
                 ));
 
         Role role = workspaceMember.getRole();
-        if(!role.equals(Role.OWNER) && !role.equals(Role.ADMIN)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only Owners & Admins can delete the Workspace.");
+        if(!role.equals(Role.OWNER)) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only Owners can delete the Workspace.");
         }
 
         Workspace workspace = workspaceRepository.findById(workspaceId)

@@ -1,6 +1,7 @@
 package com.k955.subnet.security;
 
 import com.k955.subnet.entity.User;
+import com.k955.subnet.enums.User.UserStatus;
 import com.k955.subnet.exception.ErrorCode;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.repository.UserRepository;
@@ -31,58 +32,50 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final UserRepository userRepository;
     private final CustomUserDetailsService customUserDetailsService;
     private final JwtAuthUtil jwtAuthUtil;
+    private final CustomAuthenticationEntryPoint customAuthenticationEntryPoint;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
+        log.info("Incoming Request: {}", request.getRequestURI());
+
         String authorization = request.getHeader("Authorization");
 
-        if (authorization == null ||
-                !authorization.startsWith("Bearer ")) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
             return;
         }
 
         String token = authorization.substring(7).trim();
 
-        if (token.isEmpty()) {
-            response.sendError(
-                    HttpServletResponse.SC_UNAUTHORIZED,
-                    "Invalid or expired token"
-            );
-            return;
-        }
-
         try {
+            if (token.isEmpty()) {
+                throw new JwtException("Empty JWT token");
+            }
+
             Claims claims = jwtAuthUtil.extractClaims(token);
             String email = claims.getSubject();
 
             if (email == null || email.isBlank()) {
-                response.sendError(
-                        HttpServletResponse.SC_UNAUTHORIZED,
-                        "Invalid or expired token"
-                );
-                return;
+                throw new JwtException("Invalid JWT subject");
             }
 
             User user = userRepository.findByEmail(email)
-                    .orElseThrow(() -> new ResourceNotFoundException(
-                            ErrorCode.USER_NOT_FOUND, "User with email: " + email + " not found"
-                    ));
+                    .orElseThrow(() ->
+                            new UsernameNotFoundException("User not found")
+                    );
 
-            Authentication existingAuthentication =
-                    SecurityContextHolder.getContext().getAuthentication();
+            if (!jwtAuthUtil.isTokenValid(user, token)) {
+                throw new JwtException("Invalid or expired JWT");
+            }
 
-            if (existingAuthentication == null) {
+            if (user.getStatus() != UserStatus.ACTIVE) {
+                throw new UsernameNotFoundException("User account is not active");
+            }
+
+            if (SecurityContextHolder.getContext().getAuthentication() == null) {
+
                 UserDetails userDetails =
                         customUserDetailsService.loadUserByUsername(email);
-
-                if (!jwtAuthUtil.isTokenValid(user, token)) {
-                    response.sendError(
-                            HttpServletResponse.SC_UNAUTHORIZED,
-                            "Invalid or expired token"
-                    );
-                    return;
-                }
 
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(
@@ -100,16 +93,18 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         .setAuthentication(authentication);
             }
 
-        } catch (JwtException | IllegalArgumentException |
-                 UsernameNotFoundException e) {
+        } catch (JwtException | IllegalArgumentException | UsernameNotFoundException | ResourceNotFoundException e) {
 
             SecurityContextHolder.clearContext();
 
             log.warn("JWT authentication failed: {}", e.getClass().getSimpleName());
 
-            response.sendError(
-                    HttpServletResponse.SC_UNAUTHORIZED,
-                    "Invalid or expired token"
+            customAuthenticationEntryPoint.commence(
+                    request,
+                    response,
+                    new org.springframework.security.authentication.BadCredentialsException(
+                            "Invalid or expired token", e
+                    )
             );
             return;
         }

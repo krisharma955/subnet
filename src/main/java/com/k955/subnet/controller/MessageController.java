@@ -33,7 +33,7 @@ public class MessageController {
     @GetMapping("/channels/{channelId}/messages")
     public ResponseEntity<Page<MessageResponse>> getChannelMessages(
             @PathVariable UUID channelId,
-            @PageableDefault(size = 10, sort = "updatedAt", direction = Sort.Direction.DESC) Pageable pageable
+            @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
             ) {
         return ResponseEntity.ok(messageService.getChannelMessages(channelId, pageable));
     }
@@ -68,7 +68,7 @@ public class MessageController {
     @GetMapping("/channels/messages/{messageId}/replies")
     public ResponseEntity<Page<MessageResponse>> getReplies(
             @PathVariable UUID messageId,
-            @PageableDefault(size = 20, sort = "updatedAt", direction = Sort.Direction.DESC) Pageable pageable
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
         return ResponseEntity.ok(messageService.getReplies(messageId, pageable));
     }

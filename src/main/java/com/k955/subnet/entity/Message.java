@@ -42,8 +42,6 @@ public class Message {
     @Column(nullable = false)
     Instant updatedAt;
 
-    Instant deletedAt;
-
     @PrePersist
     protected void onCreate() {
         Instant now = Instant.now();

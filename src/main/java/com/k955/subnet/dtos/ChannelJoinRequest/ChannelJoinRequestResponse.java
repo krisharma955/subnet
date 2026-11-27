@@ -12,7 +12,7 @@ public record ChannelJoinRequestResponse(
         ChannelResponse channel,
         UserProfileResponse user,
         Status status,
-        UserProfileResponse reviewer,
+        UserProfileResponse reviewedBy,
         Instant reviewedAt
 ) {
 }

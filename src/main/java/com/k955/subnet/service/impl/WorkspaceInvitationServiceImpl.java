@@ -1,6 +1,7 @@
 package com.k955.subnet.service.impl;
 
 import com.k955.subnet.Util.InvitationTokenUtil;
+import com.k955.subnet.Util.RolePolicy;
 import com.k955.subnet.dtos.WorkspaceInvitation.WorkspaceInvitationAcceptRequest;
 import com.k955.subnet.dtos.WorkspaceInvitation.WorkspaceInvitationRejectRequest;
 import com.k955.subnet.dtos.WorkspaceInvitation.WorkspaceInvitationRequest;
@@ -12,6 +13,7 @@ import com.k955.subnet.enums.WorkspaceInvitation.WorkspaceInvitationStatus;
 import com.k955.subnet.enums.WorkspaceMember.Role;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ForbiddenException;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.repository.UserRepository;
 import com.k955.subnet.repository.WorkspaceInvitationRepository;
@@ -40,6 +42,7 @@ public class WorkspaceInvitationServiceImpl implements WorkspaceInvitationServic
     private final UserRepository userRepository;
     private final EmailService emailService;
     private final InvitationTokenUtil invitationTokenUtil;
+    private final RolePolicy rolePolicy;
 
     @Value("${app.frontend-url}")
     private String frontendUrl;
@@ -53,9 +56,11 @@ public class WorkspaceInvitationServiceImpl implements WorkspaceInvitationServic
                         ErrorCode.WORKSPACE_MEMBER_NOT_FOUND, "Your Membership related to this Workspace was not found."
                 ));
 
-        Role role = workspaceMember.getRole();
-        if(!role.equals(Role.OWNER) && !role.equals(Role.ADMIN)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only Owners & Admins are allowed to invite Users.");
+        if(!rolePolicy.canInvite(workspaceMember.getRole(), workspaceInvitationRequest.role())) {
+            throw new ForbiddenException(
+                    ErrorCode.FORBIDDEN,
+                    "You are not allowed to invite users with this role"
+            );
         }
 
         boolean alreadyMember = workspaceMemberRepository.existsByWorkspaceIdAndUserEmail(workspaceId, workspaceInvitationRequest.email());
@@ -170,6 +175,18 @@ public class WorkspaceInvitationServiceImpl implements WorkspaceInvitationServic
                         "This invitation is invalid or no longer available."
                 ));
 
+        UUID userId = jwtAuthUtil.getCurrentUserId();
+        UUID workspaceId = workspaceInvitation.getWorkspace().getId();
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.USER_NOT_FOUND, "Your User Details can't be loaded at the moment. Try Later!"
+                ));
+
+        if(!workspaceInvitation.getEmail().equals(user.getEmail())) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The Invitation was send to a different user.");
+        }
+
         if(workspaceInvitation.getStatus() != WorkspaceInvitationStatus.PENDING) {
             throw new BadRequestException(
                     ErrorCode.INVALID_INVITATION,
@@ -180,14 +197,6 @@ public class WorkspaceInvitationServiceImpl implements WorkspaceInvitationServic
         if(workspaceInvitation.getExpiresAt().isBefore(Instant.now())) {
             throw new BadRequestException(ErrorCode.INVITATION_EXPIRED, "This invitation has expired.");
         }
-
-        UUID userId = jwtAuthUtil.getCurrentUserId();
-        UUID workspaceId = workspaceInvitation.getWorkspace().getId();
-
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        ErrorCode.USER_NOT_FOUND, "Your User Details can't be loaded at the moment. Try Later!"
-                ));
 
         boolean alreadyMember = workspaceMemberRepository.existsByWorkspaceIdAndUserEmail(workspaceId, user.getEmail());
         if(alreadyMember) {

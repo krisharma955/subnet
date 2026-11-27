@@ -1,10 +1,12 @@
 package com.k955.subnet.service.impl;
 
+import com.k955.subnet.Util.RolePolicy;
 import com.k955.subnet.dtos.Workspace.WorkspaceMemberResponse;
 import com.k955.subnet.entity.WorkspaceMember;
 import com.k955.subnet.enums.WorkspaceMember.Role;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ForbiddenException;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.mapper.WorkspaceMemberMapper;
 import com.k955.subnet.repository.UserRepository;
@@ -29,6 +31,7 @@ public class WorkspaceMemberServiceImpl implements WorkspaceMemberService {
     private final UserRepository userRepository;
     private final JwtAuthUtil jwtAuthUtil;
     private final WorkspaceMemberMapper workspaceMemberMapper;
+    private final RolePolicy rolePolicy;
 
     @Override
     @Transactional
@@ -55,15 +58,17 @@ public class WorkspaceMemberServiceImpl implements WorkspaceMemberService {
                         ErrorCode.WORKSPACE_MEMBER_NOT_FOUND, "Your Membership related to this Workspace was not found."
                 ));
 
-        Role role = currentUserMembership.getRole();
-        if(!role.equals(Role.OWNER) && !role.equals(Role.ADMIN)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only Owners & Admins are allowed to remove members.");
-        }
-
         WorkspaceMember workspaceMember = workspaceMemberRepository.findByWorkspaceIdAndUserId(workspaceId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         ErrorCode.WORKSPACE_MEMBER_NOT_FOUND, "Your Membership related to this Workspace was not found."
                 ));
+
+        if(!rolePolicy.canRemoveMember(currentUserMembership.getRole(), workspaceMember.getRole())) {
+            throw new ForbiddenException(
+                    ErrorCode.FORBIDDEN,
+                    "You are not allowed to remove workspace members with this role"
+            );
+        }
 
         workspaceMemberRepository.delete(workspaceMember);
     }

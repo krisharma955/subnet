@@ -160,7 +160,7 @@ public class ChannelServiceImpl implements ChannelService {
                         ErrorCode.CHANNEL_NOT_FOUND, "The Channel Details can't be loaded at the moment. Try Later!"
                 ));
 
-        channelMemberRepository.deleteAll();
+        channelMemberRepository.deleteAllByChannelId(channelId); //delete-members of a channel
         channelRepository.delete(channel);
     }
 
@@ -272,6 +272,7 @@ public class ChannelServiceImpl implements ChannelService {
     }
 
     @Override
+    @Transactional
     public ChannelJoinRequestResponse approveRequest(UUID channelId, UUID requestId) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
 
@@ -300,6 +301,14 @@ public class ChannelServiceImpl implements ChannelService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         ErrorCode.CHANNEL_JOIN_REQUEST_NOT_FOUND, "Join Request not found!"
                 ));
+
+        if(!channelJoinRequest.getChannel().getId().equals(channelId)) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The Join Request is not associated with this Channel.");
+        }
+
+        if(!channelJoinRequest.getStatus().equals(Status.PENDING)) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The Join Request is already addressed and is not Pending anymore.");
+        }
 
         User newMember = userRepository.findById(channelJoinRequest.getUser().getId())
                         .orElseThrow(() -> new ResourceNotFoundException(

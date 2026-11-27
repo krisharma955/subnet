@@ -14,4 +14,6 @@ public interface ChannelMemberRepository extends JpaRepository<ChannelMember, UU
 
     boolean existsByChannelIdAndUserId(UUID channelId, UUID userId);
 
+    void deleteAllByChannelId(UUID channelId);
+
 }
