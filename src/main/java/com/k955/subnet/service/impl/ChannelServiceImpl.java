@@ -160,7 +160,6 @@ public class ChannelServiceImpl implements ChannelService {
                         ErrorCode.CHANNEL_NOT_FOUND, "The Channel Details can't be loaded at the moment. Try Later!"
                 ));
 
-        channelMemberRepository.deleteAllByChannelId(channelId); //delete-members of a channel
         channelRepository.delete(channel);
     }
 

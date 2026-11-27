@@ -139,7 +139,6 @@ public class WorkspaceServiceImpl implements WorkspaceService {
                         ErrorCode.WORKSPACE_NOT_FOUND, "Your Workspace Details can't be loaded at the moment. Try Later!"
                 ));
 
-        workspaceMemberRepository.deleteAllByWorkspaceId(workspaceId);
         workspaceRepository.delete(workspace);
     }
 
