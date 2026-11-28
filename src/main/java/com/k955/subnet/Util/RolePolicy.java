@@ -24,4 +24,11 @@ public class RolePolicy {
         };
     }
 
+    public boolean canPinMessage(com.k955.subnet.enums.ChannelMember.Role role) {
+        return switch (role) {
+            case ADMIN, MODERATOR -> true;
+            case MEMBER -> false;
+        };
+    }
+
 }

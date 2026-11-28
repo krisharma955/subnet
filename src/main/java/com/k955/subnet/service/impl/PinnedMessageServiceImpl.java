@@ -1,0 +1,144 @@
+package com.k955.subnet.service.impl;
+
+import com.k955.subnet.Util.RolePolicy;
+import com.k955.subnet.dtos.PinnedMessage.PinnedMessageResponse;
+import com.k955.subnet.entity.*;
+import com.k955.subnet.enums.ChannelMember.Role;
+import com.k955.subnet.exception.BadRequestException;
+import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ResourceNotFoundException;
+import com.k955.subnet.mapper.PinnedMessageMapper;
+import com.k955.subnet.repository.*;
+import com.k955.subnet.security.JwtAuthUtil;
+import com.k955.subnet.service.PinnedMessageService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+public class PinnedMessageServiceImpl implements PinnedMessageService {
+
+    private final PinnedMessageRepository pinnedMessageRepository;
+    private final PinnedMessageMapper pinnedMessageMapper;
+    private final ChannelRepository channelRepository;
+    private final MessageRepository messageRepository;
+    private final ChannelMemberRepository channelMemberRepository;
+    private final JwtAuthUtil jwtAuthUtil;
+    private final UserRepository userRepository;
+    private final RolePolicy rolePolicy;
+
+    @Override
+    @Transactional
+    public PinnedMessageResponse pinMessage(UUID channelId, UUID messageId) {
+        UUID userId = jwtAuthUtil.getCurrentUserId();
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.USER_NOT_FOUND, "Your User Details can't be loaded at the moment. Try Later!"
+                ));
+
+        boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
+        if(!isChannelMember) {
+            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+        }
+
+        boolean alreadyPinned = pinnedMessageRepository.existsByChannelIdAndMessageId(channelId, messageId);
+        if(alreadyPinned) {
+            throw new BadRequestException(ErrorCode.ALREADY_PINNED, "This message is already pinned.");
+        }
+
+        ChannelMember channelMember = channelMemberRepository.findByChannelIdAndUserId(channelId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found."
+                ));
+
+        Role role = channelMember.getRole();
+        if(!rolePolicy.canPinMessage(role)) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only ADMINS/MODERATORS are allowed to Pin Messages");
+        }
+
+        Channel channel = channelRepository.findById(channelId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.CHANNEL_NOT_FOUND, "The Channel Details can't be loaded at the moment. Try Later!"
+                ));
+
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.MESSAGE_NOT_FOUND, "The message can't be loaded at the moment."
+                ));
+
+        if(!message.getChannel().getId().equals(channelId)) {
+            throw new BadRequestException(
+                    ErrorCode.BAD_REQUEST, "The message does not belong to this channel.");
+        }
+
+        PinnedMessage pinnedMessage = PinnedMessage.builder()
+                .channel(channel)
+                .message(message)
+                .pinnedBy(user)
+                .build();
+        PinnedMessage saved = pinnedMessageRepository.save(pinnedMessage);
+
+        return pinnedMessageMapper.toPinnedMessageResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public void unpinMessage(UUID channelId, UUID messageId) {
+        UUID userId = jwtAuthUtil.getCurrentUserId();
+
+        boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
+        if(!isChannelMember) {
+            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+        }
+
+        PinnedMessage pinnedMessage = pinnedMessageRepository.findByChannelIdAndMessageId(channelId, messageId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.PINNED_MESSAGE_NOT_FOUND, "The Pinned Message can't be loaded at the moment. Try Later!"
+                ));
+
+        if(!pinnedMessage.getPinnedBy().getId().equals(userId)) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "You are not authorized to unpin this message.");
+        }
+
+        pinnedMessageRepository.delete(pinnedMessage);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<PinnedMessageResponse> getPinnedMessages(UUID channelId, Pageable pageable) {
+        UUID userId = jwtAuthUtil.getCurrentUserId();
+
+        boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
+        if(!isChannelMember) {
+            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+        }
+
+        return pinnedMessageRepository.findByChannelId(channelId, pageable)
+                .map(pinnedMessageMapper::toPinnedMessageResponse);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PinnedMessageResponse getPinnedMessageById(UUID channelId, UUID messageId) {
+        UUID userId = jwtAuthUtil.getCurrentUserId();
+
+        boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
+        if(!isChannelMember) {
+            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+        }
+
+        PinnedMessage pinnedMessage = pinnedMessageRepository.findByChannelIdAndMessageId(channelId, messageId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.PINNED_MESSAGE_NOT_FOUND, "The Pinned Message can't be loaded at the moment. Try Later!"
+                ));
+
+        return pinnedMessageMapper.toPinnedMessageResponse(pinnedMessage);
+    }
+
+}
