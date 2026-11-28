@@ -4,6 +4,7 @@ import com.k955.subnet.dtos.MessageAttachment.MessageAttachmentResponse;
 import com.k955.subnet.service.MessageAttachmentService;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -42,9 +43,8 @@ public class MessageAttachmentController {
     }
 
     @GetMapping("/attachments/{attachmentId}/download")
-    public ResponseEntity<Void> downloadAttachment(@PathVariable UUID attachmentId, HttpServletResponse response) {
-        messageAttachmentService.downloadAttachment(attachmentId, response);
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<Resource> downloadAttachment(@PathVariable UUID attachmentId) {
+        return ResponseEntity.ok(messageAttachmentService.downloadAttachment(attachmentId).getBody());
     }
 
     @DeleteMapping("/attachments/{attachmentId}")

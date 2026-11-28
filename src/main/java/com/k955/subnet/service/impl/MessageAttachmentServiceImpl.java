@@ -15,14 +15,18 @@ import com.k955.subnet.repository.UserRepository;
 import com.k955.subnet.security.JwtAuthUtil;
 import com.k955.subnet.service.MessageAttachmentService;
 import com.k955.subnet.service.S3StorageService;
-import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 @Slf4j
@@ -156,7 +160,7 @@ public class MessageAttachmentServiceImpl implements MessageAttachmentService {
 
     @Override
     @Transactional(readOnly = true)
-    public void downloadAttachment(UUID attachmentId, HttpServletResponse response) {
+    public ResponseEntity<InputStreamResource> downloadAttachment(UUID attachmentId) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
 
         MessageAttachment messageAttachment = messageAttachmentRepository
@@ -174,13 +178,29 @@ public class MessageAttachmentServiceImpl implements MessageAttachmentService {
             );
         }
 
-        String downloadUrl = s3StorageService.generatePresignedUrl(messageAttachment.getObjectKey());
+        var inputStream = s3StorageService.downloadFile(
+                messageAttachment.getObjectKey()
+        );
 
-        try {
-            response.sendRedirect(downloadUrl);
-        } catch (IOException e) {
-            throw new RuntimeException("Unable to redirect to attachment.", e);
-        }
+        InputStreamResource resource = new InputStreamResource(inputStream);
+
+        String fileName = messageAttachment.getOriginalFileName();
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(
+                        messageAttachment.getContentType() != null
+                                ? messageAttachment.getContentType()
+                                : MediaType.APPLICATION_OCTET_STREAM_VALUE
+                ))
+                .contentLength(inputStream.response().contentLength())
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename(fileName, StandardCharsets.UTF_8)
+                                .build()
+                                .toString()
+                )
+                .body(resource);
     }
 
     @Override

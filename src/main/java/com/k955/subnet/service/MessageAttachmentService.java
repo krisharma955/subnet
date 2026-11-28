@@ -1,7 +1,8 @@
 package com.k955.subnet.service;
 
 import com.k955.subnet.dtos.MessageAttachment.MessageAttachmentResponse;
-import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -15,7 +16,7 @@ public interface MessageAttachmentService {
 
     MessageAttachmentResponse getAttachmentById(UUID attachmentId);
 
-    void downloadAttachment(UUID attachmentId, HttpServletResponse response);
+    ResponseEntity<InputStreamResource> downloadAttachment(UUID attachmentId);
 
     void deleteAttachmentById(UUID attachmentId);
 
