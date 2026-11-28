@@ -29,6 +29,7 @@
 	<properties>
 		<java.version>21</java.version>
         <org.mapstruct.version>1.6.3</org.mapstruct.version>
+        <aws.sdk.version>2.35.0</aws.sdk.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -141,7 +142,23 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-websocket</artifactId>
         </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
+        </dependency>
 	</dependencies>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>software.amazon.awssdk</groupId>
+                <artifactId>bom</artifactId>
+                <version>${aws.sdk.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
 	<build>
 		<plugins>

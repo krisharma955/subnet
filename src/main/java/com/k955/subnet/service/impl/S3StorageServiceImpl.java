@@ -1,0 +1,129 @@
+package com.k955.subnet.service.impl;
+
+import com.k955.subnet.service.S3StorageService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class S3StorageServiceImpl implements S3StorageService {
+
+    private final S3Client s3Client;
+    private final S3Presigner s3Presigner;
+
+    @Value("${cloudflare.r2.bucket-name}")
+    private String bucketName;
+
+    @Override
+    public String uploadFile(MultipartFile file, String directory) {
+        if(file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("File cannot be empty");
+        }
+
+        String extension = getFileExtension(file.getOriginalFilename());
+
+        String objectKey = directory.replaceAll("^/+|/+$", "")
+                + "/" + UUID.randomUUID() + extension;
+
+        try {
+            String contentType = file.getContentType() != null ? file.getContentType() : "application/octet-stream";
+
+            PutObjectRequest request = PutObjectRequest.builder()
+                    .bucket(bucketName)
+                    .key(objectKey)
+                    .contentType(contentType)
+                    .contentLength(file.getSize())
+                    .build();
+
+            try (var inputStream = file.getInputStream()) {
+                s3Client.putObject(
+                        request,
+                        RequestBody.fromInputStream(inputStream, file.getSize())
+                );
+            }
+
+            log.info("File uploaded successfully: {}", objectKey);
+
+            return objectKey;
+
+        } catch (IOException | S3Exception e) {
+            log.error("Failed to upload file to R2: {}", objectKey, e);
+            throw new RuntimeException("Failed to upload file", e);
+        }
+    }
+
+    @Override
+    public void deleteFile(String objectKey) {
+        try {
+            DeleteObjectRequest request = DeleteObjectRequest.builder()
+                    .bucket(bucketName)
+                    .key(objectKey)
+                    .build();
+
+            s3Client.deleteObject(request);
+
+            log.info("File deleted successfully: {}", objectKey);
+
+        } catch (S3Exception e) {
+            log.error("Failed to delete file from R2: {}", objectKey, e);
+            throw new RuntimeException("Failed to delete file", e);
+        }
+    }
+
+    @Override
+    public String generatePresignedUrl(String objectKey) {
+        try {
+            GetObjectRequest getObjectRequest = GetObjectRequest.builder()
+                    .bucket(bucketName)
+                    .key(objectKey)
+                    .build();
+
+            GetObjectPresignRequest presignRequest =
+                    GetObjectPresignRequest.builder()
+                            .signatureDuration(Duration.ofMinutes(5))
+                            .getObjectRequest(getObjectRequest)
+                            .build();
+
+            return s3Presigner.presignGetObject(presignRequest)
+                    .url()
+                    .toString();
+
+        } catch (S3Exception e) {
+            log.error("Failed to generate download URL: {}", objectKey, e);
+            throw new RuntimeException("Failed to generate download URL", e);
+        }
+    }
+
+    /// Util Methods
+
+    private String getFileExtension(String fileName) {
+        if (fileName == null || !fileName.contains(".")) {
+            return "";
+        }
+
+        int lastDot = fileName.lastIndexOf('.');
+
+        if (lastDot == 0 || lastDot == fileName.length() - 1) {
+            return "";
+        }
+
+        return fileName.substring(lastDot).toLowerCase();
+    }
+
+}

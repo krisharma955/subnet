@@ -1,0 +1,216 @@
+package com.k955.subnet.service.impl;
+
+import com.k955.subnet.dtos.MessageAttachment.MessageAttachmentResponse;
+import com.k955.subnet.entity.Message;
+import com.k955.subnet.entity.MessageAttachment;
+import com.k955.subnet.entity.User;
+import com.k955.subnet.exception.BadRequestException;
+import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ResourceNotFoundException;
+import com.k955.subnet.mapper.MessageAttachmentMapper;
+import com.k955.subnet.repository.ChannelMemberRepository;
+import com.k955.subnet.repository.MessageAttachmentRepository;
+import com.k955.subnet.repository.MessageRepository;
+import com.k955.subnet.repository.UserRepository;
+import com.k955.subnet.security.JwtAuthUtil;
+import com.k955.subnet.service.MessageAttachmentService;
+import com.k955.subnet.service.S3StorageService;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.util.*;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class MessageAttachmentServiceImpl implements MessageAttachmentService {
+
+    private final S3StorageService s3StorageService;
+    private final MessageAttachmentRepository messageAttachmentRepository;
+    private final ChannelMemberRepository channelMemberRepository;
+    private final MessageRepository messageRepository;
+    private final UserRepository userRepository;
+    private final MessageAttachmentMapper messageAttachmentMapper;
+    private final JwtAuthUtil jwtAuthUtil;
+
+    @Override
+    @Transactional
+    public List<MessageAttachmentResponse> addAttachments(UUID messageId, List<MultipartFile> files) {
+        UUID userId = jwtAuthUtil.getCurrentUserId();
+
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.MESSAGE_NOT_FOUND, "Your request can't be loaded at the moment. Try Later!"
+                ));
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.USER_NOT_FOUND, "Your User Details can't be loaded at the moment. Try Later!"
+                ));
+
+        boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(message.getChannel().getId(), userId);
+        if(!isChannelMember) {
+            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+        }
+
+        if(!message.getSender().getId().equals(userId)) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "You can only add attachments to your messages");
+        }
+
+        if (files == null || files.isEmpty()) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Please provide at least one attachment.");
+        }
+
+        List<MessageAttachment> messageAttachmentList = new ArrayList<>();
+
+        List<String> uploadedKeys = new ArrayList<>();
+
+        try {
+            for(MultipartFile file : files) {
+                String objectKey = s3StorageService.uploadFile(file, "message-attachments/" + messageId);
+
+                uploadedKeys.add(objectKey);
+
+                String storedFileName = objectKey.substring(objectKey.lastIndexOf('/') + 1);
+
+                MessageAttachment messageAttachment = MessageAttachment.builder()
+                        .message(message)
+                        .uploadedBy(user)
+                        .originalFileName(file.getOriginalFilename())
+                        .storedFileName(storedFileName)
+                        .objectKey(objectKey)
+                        .contentType(file.getContentType())
+                        .fileSize(file.getSize())
+                        .build();
+                messageAttachmentList.add(messageAttachment);
+            }
+
+            List<MessageAttachment> savedAttachments = messageAttachmentRepository.saveAllAndFlush(messageAttachmentList);
+
+            return savedAttachments.stream()
+                    .map(messageAttachmentMapper::toMessageAttachmentResponse)
+                    .toList();
+
+        } catch (Exception e) {
+            uploadedKeys.forEach(key -> {
+                try {
+                    s3StorageService.deleteFile(key);
+                } catch (RuntimeException cleanupException) {
+                    log.error("Failed to clean up R2 object: {}", key, cleanupException);
+                }
+            });
+
+            throw e;
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<MessageAttachmentResponse> getAllAttachments(UUID messageId) {
+        UUID userId = jwtAuthUtil.getCurrentUserId();
+
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.MESSAGE_NOT_FOUND, "Your request can't be loaded at the moment. Try Later!"
+                ));
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.USER_NOT_FOUND, "Your User Details can't be loaded at the moment. Try Later!"
+                ));
+
+        boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(message.getChannel().getId(), userId);
+        if(!isChannelMember) {
+            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+        }
+
+        return messageAttachmentRepository.findAllByMessageId(messageId)
+                .stream()
+                .map(messageAttachmentMapper::toMessageAttachmentResponse)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public MessageAttachmentResponse getAttachmentById(UUID attachmentId) {
+        UUID userId = jwtAuthUtil.getCurrentUserId();
+
+        MessageAttachment messageAttachment = messageAttachmentRepository.findById(attachmentId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.ATTACHMENT_NOT_FOUND, "Your request can't be processed at the moment. Try Later!"
+                ));
+
+        boolean isChannelMember = channelMemberRepository
+                .existsByChannelIdAndUserId(messageAttachment.getMessage().getChannel().getId(), userId);
+        if(!isChannelMember) {
+            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+        }
+
+        return messageAttachmentMapper.toMessageAttachmentResponse(messageAttachment);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void downloadAttachment(UUID attachmentId, HttpServletResponse response) {
+        UUID userId = jwtAuthUtil.getCurrentUserId();
+
+        MessageAttachment messageAttachment = messageAttachmentRepository
+                .findById(attachmentId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.ATTACHMENT_NOT_FOUND, "Attachment not found."
+                ));
+
+        boolean isChannelMember = channelMemberRepository
+                .existsByChannelIdAndUserId(messageAttachment.getMessage().getChannel().getId(), userId);
+
+        if (!isChannelMember) {
+            throw new BadRequestException(
+                    ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found."
+            );
+        }
+
+        String downloadUrl = s3StorageService.generatePresignedUrl(messageAttachment.getObjectKey());
+
+        try {
+            response.sendRedirect(downloadUrl);
+        } catch (IOException e) {
+            throw new RuntimeException("Unable to redirect to attachment.", e);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void deleteAttachmentById(UUID attachmentId) {
+        UUID userId = jwtAuthUtil.getCurrentUserId();
+
+        MessageAttachment messageAttachment = messageAttachmentRepository
+                .findById(attachmentId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.ATTACHMENT_NOT_FOUND, "Attachment not found."
+                ));
+
+        boolean isChannelMember = channelMemberRepository
+                .existsByChannelIdAndUserId(messageAttachment.getMessage().getChannel().getId(), userId);
+        if(!isChannelMember) {
+            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+        }
+
+        if (!messageAttachment.getUploadedBy().getId().equals(userId)) {
+            throw new BadRequestException(
+                    ErrorCode.BAD_REQUEST, "You are not allowed to delete this attachment."
+            );
+        }
+
+        String objectKey = messageAttachment.getObjectKey();
+
+        s3StorageService.deleteFile(objectKey);
+
+        messageAttachmentRepository.delete(messageAttachment);
+    }
+
+}
