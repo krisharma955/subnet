@@ -142,6 +142,10 @@ public class PollServiceImpl implements PollService {
             throw new BadRequestException(ErrorCode.BAD_REQUEST, "You cannot update Poll Details.");
         }
 
+        if(poll.getStatus().equals(Status.CLOSED)) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The Poll has been closed and cannot be updated now.");
+        }
+
         if(updatePollRequest.question() != null && !updatePollRequest.question().isBlank()) {
             poll.setQuestion(updatePollRequest.question());
         }
