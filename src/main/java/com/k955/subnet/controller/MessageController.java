@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 @RestController
@@ -71,6 +72,19 @@ public class MessageController {
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
         return ResponseEntity.ok(messageService.getReplies(messageId, pageable));
+    }
+
+    /// Search Messages
+
+    @GetMapping("/channels/{channelId}/messages/search")
+    public ResponseEntity<Page<MessageResponse>> searchMessages(
+            @PathVariable UUID channelId,
+            @RequestParam String content,
+            @RequestParam(required = false) LocalDateTime startDate,
+            @RequestParam(required = false) LocalDateTime endDate,
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
+    ) {
+        return ResponseEntity.ok(messageService.searchMessages(channelId, content, startDate, endDate, pageable));
     }
 
 }

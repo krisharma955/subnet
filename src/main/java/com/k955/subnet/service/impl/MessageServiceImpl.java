@@ -17,12 +17,14 @@ import com.k955.subnet.mapper.MessageReactionMapper;
 import com.k955.subnet.repository.*;
 import com.k955.subnet.security.JwtAuthUtil;
 import com.k955.subnet.service.MessageService;
+import com.k955.subnet.specification.MessageSearchSpecification;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -290,6 +292,36 @@ public class MessageServiceImpl implements MessageService {
         return messageReactionMapper.toListOfMessageReactionResponse(
                 messageReactionRepository.findAllByMessageId(messageId)
         );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<MessageResponse> searchMessages(
+            UUID channelId, String content,
+            LocalDateTime startDate, LocalDateTime endDate, Pageable pageable)
+    {
+        UUID userId = jwtAuthUtil.getCurrentUserId();
+
+        boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
+        if(!isChannelMember) {
+            throw new BadRequestException(ErrorCode.FORBIDDEN, "Only Channel Members can access the chat");
+        }
+
+        if (content == null || content.isBlank()) {
+            throw new BadRequestException(
+                    ErrorCode.BAD_REQUEST, "Search query cannot be empty."
+            );
+        }
+
+        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
+            throw new BadRequestException(
+                    ErrorCode.BAD_REQUEST, "Start date cannot be after end date."
+            );
+        }
+
+        return messageRepository
+                .findAll(MessageSearchSpecification.filterBy(channelId, content, startDate, endDate), pageable)
+                .map(messageMapper::toMessageResponse);
     }
 
 }
