@@ -1,14 +1,18 @@
 package com.k955.subnet.service.impl;
 
+import com.k955.subnet.Util.UsernameGenerator;
 import com.k955.subnet.dtos.Auth.AuthResponse;
 import com.k955.subnet.dtos.Auth.LoginRequest;
 import com.k955.subnet.dtos.Auth.SignupRequest;
 import com.k955.subnet.entity.User;
+import com.k955.subnet.entity.UserProfile;
 import com.k955.subnet.enums.User.UserStatus;
+import com.k955.subnet.enums.UserProfile.AvatarType;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.mapper.UserMapper;
+import com.k955.subnet.repository.UserProfileRepository;
 import com.k955.subnet.repository.UserRepository;
 import com.k955.subnet.security.JwtAuthUtil;
 import com.k955.subnet.service.AuthService;
@@ -19,6 +23,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
@@ -28,6 +34,7 @@ public class AuthServiceImpl implements AuthService {
     private final UserRepository userRepository;
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
+    private final UserProfileRepository userProfileRepository;
 
     @Override
     @Transactional
@@ -43,6 +50,15 @@ public class AuthServiceImpl implements AuthService {
                 .build();
         user.setPassword(passwordEncoder.encode(signupRequest.password()));
         User savedUser = userRepository.save(user);
+
+        UserProfile userProfile = UserProfile.builder()
+                .user(savedUser)
+                .username(generateUniqueUsername(savedUser.getName(), savedUser.getEmail()))
+                .bio("")
+                .avatarType(AvatarType.GENERATED)
+                .avatarSeed(UUID.randomUUID().toString())
+                .build();
+        userProfileRepository.save(userProfile);
 
         String token = jwtAuthUtil.generateAccessToken(savedUser);
 
@@ -68,6 +84,22 @@ public class AuthServiceImpl implements AuthService {
         String token = jwtAuthUtil.generateAccessToken(user);
 
         return new AuthResponse(token, userMapper.toUserProfileResponse(user));
+    }
+
+    /// Util Methods
+
+    private String generateUniqueUsername(String name, String email) {
+
+        String base = UsernameGenerator.generateUsername(name, email);
+        String username = base;
+
+        int suffix = 1;
+
+        while (userProfileRepository.existsByUsername(username)) {
+            username = base + suffix++;
+        }
+
+        return username;
     }
 
 }
