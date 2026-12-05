@@ -28,8 +28,11 @@ public class User {
     @Column(nullable = false, unique = true)
     String email;
 
-    @Column(nullable = false)
+    @Column
     String password;
+
+    @Column(name = "clerk_user_id")
+    String clerkUserId;
 
     @Builder.Default
     @Column(nullable = false)

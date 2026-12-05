@@ -35,6 +35,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final CustomAuthenticationEntryPoint customAuthenticationEntryPoint;
 
     @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return "POST".equalsIgnoreCase(request.getMethod())
+                && "/api/auth/oauth/clerk".equals(request.getRequestURI());
+    }
+
+    @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
         log.info("Incoming Request: {}", request.getRequestURI());
 

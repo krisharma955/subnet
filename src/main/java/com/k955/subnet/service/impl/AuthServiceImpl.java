@@ -68,6 +68,11 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public AuthResponse login(LoginRequest loginRequest) {
+        User existingUser = userRepository.findByEmail(loginRequest.email()).orElse(null);
+        if (existingUser != null && existingUser.getPassword() == null) {
+            throw new BadRequestException(ErrorCode.INVALID_CREDENTIALS, "Invalid Email or Password.");
+        }
+
         try {
             authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(loginRequest.email(), loginRequest.password())
@@ -89,17 +94,7 @@ public class AuthServiceImpl implements AuthService {
     /// Util Methods
 
     private String generateUniqueUsername(String name, String email) {
-
-        String base = UsernameGenerator.generateUsername(name, email);
-        String username = base;
-
-        int suffix = 1;
-
-        while (userProfileRepository.existsByUsername(username)) {
-            username = base + suffix++;
-        }
-
-        return username;
+        return UsernameGenerator.generateUniqueUsername(name, email, userProfileRepository::existsByUsername);
     }
 
 }

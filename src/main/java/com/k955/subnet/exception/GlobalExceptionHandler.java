@@ -46,12 +46,27 @@ public class GlobalExceptionHandler {
             ForbiddenException exception, HttpServletRequest request
     ) {
         ExceptionResponse exceptionResponse = new ExceptionResponse(
-                HttpStatus.BAD_REQUEST,
+                HttpStatus.FORBIDDEN,
                 exception.getCode(),
                 exception.getMessage(),
                 request.getServletPath(),
                 Instant.now());
-        log.error("Bad Request: code={}, path={}", exception.getCode(), request.getServletPath());
+        log.error("Forbidden: code={}, path={}", exception.getCode(), request.getServletPath());
+        return ResponseEntity.status(exceptionResponse.status()).body(exceptionResponse);
+    }
+
+    @ExceptionHandler(ClerkAuthException.class)
+    public ResponseEntity<ExceptionResponse> handleClerkAuthException(
+            ClerkAuthException exception, HttpServletRequest request
+    ) {
+        ExceptionResponse exceptionResponse = new ExceptionResponse(
+                exception.getStatus(),
+                exception.getCode(),
+                exception.getMessage(),
+                request.getServletPath(),
+                Instant.now());
+        log.warn("Clerk authentication failed: status={}, code={}, path={}",
+                exception.getStatus(), exception.getCode(), request.getServletPath());
         return ResponseEntity.status(exceptionResponse.status()).body(exceptionResponse);
     }
 

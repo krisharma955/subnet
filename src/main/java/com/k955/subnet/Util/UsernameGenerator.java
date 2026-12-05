@@ -2,11 +2,25 @@ package com.k955.subnet.Util;
 
 import java.text.Normalizer;
 import java.util.Locale;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 public class UsernameGenerator {
 
     private static final Pattern NON_ALPHANUMERIC = Pattern.compile("[^a-z0-9]");
+
+    public static String generateUniqueUsername(String name, String email, Predicate<String> exists) {
+        String base = generateUsername(name, email);
+        String username = base;
+
+        int suffix = 1;
+
+        while (exists.test(username)) {
+            username = base + suffix++;
+        }
+
+        return username;
+    }
 
     public static String generateUsername(String name, String email) {
 
