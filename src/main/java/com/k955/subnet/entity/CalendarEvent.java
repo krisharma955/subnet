@@ -71,7 +71,7 @@ public class CalendarEvent {
 
     @Builder.Default
     @Column(nullable = false)
-    boolean allDay = false;
+    Boolean allDay = false;
 
     @Column(nullable = false, updatable = false)
     Instant createdAt;
