@@ -31,4 +31,11 @@ public class RolePolicy {
         };
     }
 
+    public boolean canCreateWorkspaceEvent(Role role) {
+        return switch (role) {
+            case ADMIN, OWNER -> true;
+            case MEMBER -> false;
+        };
+    }
+
 }

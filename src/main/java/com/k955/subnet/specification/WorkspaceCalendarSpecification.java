@@ -1,0 +1,27 @@
+package com.k955.subnet.specification;
+
+import com.k955.subnet.entity.CalendarEvent;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.jpa.domain.Specification;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+public class WorkspaceCalendarSpecification {
+
+    public static Specification<CalendarEvent> filterBy(UUID workspaceId) {
+        return (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            predicates.add(
+                    cb.equal(
+                            root.get("workspace").get("id"), workspaceId
+                    )
+            );
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+    }
+
+}
