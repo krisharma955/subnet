@@ -1,5 +1,5 @@
 package com.k955.subnet.enums.Calendar;
 
 public enum RequestStatus {
-    PENDING, APPROVED, REJECTED
+    PENDING, APPROVED, CANCELLED, REJECTED
 }

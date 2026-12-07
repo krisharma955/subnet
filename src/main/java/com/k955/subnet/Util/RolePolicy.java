@@ -38,4 +38,11 @@ public class RolePolicy {
         };
     }
 
+    public boolean canEditEventStatus(Role role) {
+        return switch (role) {
+            case ADMIN, OWNER -> true;
+            case MEMBER -> false;
+        };
+    }
+
 }
