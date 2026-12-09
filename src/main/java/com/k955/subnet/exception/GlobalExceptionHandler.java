@@ -70,4 +70,46 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(exceptionResponse.status()).body(exceptionResponse);
     }
 
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ExceptionResponse> handleConflictException(
+            ConflictException exception, HttpServletRequest request
+    ) {
+        ExceptionResponse exceptionResponse = new ExceptionResponse(
+                HttpStatus.CONFLICT,
+                exception.getCode(),
+                exception.getMessage(),
+                request.getServletPath(),
+                Instant.now());
+        log.warn("Conflict: code={}, path={}", exception.getCode(), request.getServletPath());
+        return ResponseEntity.status(exceptionResponse.status()).body(exceptionResponse);
+    }
+
+    @ExceptionHandler(PayloadTooLargeException.class)
+    public ResponseEntity<ExceptionResponse> handlePayloadTooLargeException(
+            PayloadTooLargeException exception, HttpServletRequest request
+    ) {
+        ExceptionResponse exceptionResponse = new ExceptionResponse(
+                HttpStatus.CONTENT_TOO_LARGE,
+                exception.getCode(),
+                exception.getMessage(),
+                request.getServletPath(),
+                Instant.now());
+        log.warn("Payload too large: code={}, path={}", exception.getCode(), request.getServletPath());
+        return ResponseEntity.status(exceptionResponse.status()).body(exceptionResponse);
+    }
+
+    @ExceptionHandler(ExternalServiceException.class)
+    public ResponseEntity<ExceptionResponse> handleExternalServiceException(
+            ExternalServiceException exception, HttpServletRequest request
+    ) {
+        ExceptionResponse exceptionResponse = new ExceptionResponse(
+                HttpStatus.BAD_GATEWAY,
+                exception.getCode(),
+                exception.getMessage(),
+                request.getServletPath(),
+                Instant.now());
+        log.error("External service failure: code={}, path={}", exception.getCode(), request.getServletPath());
+        return ResponseEntity.status(exceptionResponse.status()).body(exceptionResponse);
+    }
+
 }

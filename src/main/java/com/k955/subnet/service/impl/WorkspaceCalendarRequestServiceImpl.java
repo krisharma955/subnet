@@ -11,6 +11,7 @@ import com.k955.subnet.enums.Calendar.Type;
 import com.k955.subnet.enums.WorkspaceMember.Role;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ForbiddenException;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.mapper.WorkspaceCalendarRequestMapper;
 import com.k955.subnet.repository.*;
@@ -44,9 +45,14 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
     public EventSubmitResponse submitEventRequest(UUID workspaceId, EventSubmitRequest eventSubmitRequest) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
 
-        boolean isWorkspaceMember = workspaceMemberRepository.existsByWorkspaceIdAndUserId(workspaceId, userId);
-        if(!isWorkspaceMember) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Your Membership related to this Workspace was not found.");
+        WorkspaceMember workspaceMember = workspaceMemberRepository.findByWorkspaceIdAndUserId(workspaceId, userId)
+                .orElseThrow(() -> new BadRequestException(ErrorCode.BAD_REQUEST, "Your Membership related to this Workspace was not found."));
+
+        if (eventSubmitRequest.type() == Type.MEETING && !rolePolicy.canManageMeetings(workspaceMember.getRole())) {
+            throw new ForbiddenException(
+                    ErrorCode.MEETING_ACCESS_DENIED,
+                    "Only workspace owners and admins can create meeting events."
+            );
         }
 
         if (eventSubmitRequest.type() != Type.TASK && eventSubmitRequest.assignedToId() != null) {

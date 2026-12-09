@@ -1,0 +1,12 @@
+package com.k955.subnet.enums.Board;
+
+public enum BoardEventType {
+    ELEMENTS_CHANGED,
+    ELEMENTS_DELETED,
+    CURSOR_MOVED,
+    SELECTION_CHANGED,
+    PRESENCE_JOINED,
+    PRESENCE_LEFT,
+    DOCUMENT_SAVED,
+    DOCUMENT_RESYNC_REQUIRED
+}

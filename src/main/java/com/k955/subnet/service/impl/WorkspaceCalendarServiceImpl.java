@@ -11,6 +11,7 @@ import com.k955.subnet.enums.Calendar.Type;
 import com.k955.subnet.enums.WorkspaceMember.Role;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ForbiddenException;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.mapper.WorkspaceCalendarMapper;
 import com.k955.subnet.repository.CalendarEventRepository;
@@ -99,6 +100,10 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
         validateEventTime(workspaceEventRequest.startAt(), workspaceEventRequest.endAt());
 
         Role role = workspaceMember.getRole();
+
+        if (workspaceEventRequest.type() == Type.MEETING && !rolePolicy.canManageMeetings(role)) {
+            throw new ForbiddenException(ErrorCode.MEETING_ACCESS_DENIED, "Only workspace owners and admins can create meeting events.");
+        }
 
         if(!rolePolicy.canCreateWorkspaceEvent(role)) {
             throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only ADMINS/OWNERS are allowed to Create Workspace Events");

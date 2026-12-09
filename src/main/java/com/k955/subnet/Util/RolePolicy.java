@@ -45,4 +45,28 @@ public class RolePolicy {
         };
     }
 
+    public boolean canManageMeetings(Role role) {
+        return switch (role) {
+            case ADMIN, OWNER -> true;
+            case MEMBER -> false;
+        };
+    }
+
+    public boolean canManageBoard(Role role, boolean isCreator) {
+        if (isCreator) {
+            return true;
+        }
+        return switch (role) {
+            case ADMIN, OWNER -> true;
+            case MEMBER -> false;
+        };
+    }
+
+    public boolean canDeleteBoard(Role role) {
+        return switch (role) {
+            case ADMIN, OWNER -> true;
+            case MEMBER -> false;
+        };
+    }
+
 }
