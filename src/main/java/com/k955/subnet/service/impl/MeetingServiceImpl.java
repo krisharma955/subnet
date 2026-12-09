@@ -1,6 +1,6 @@
 package com.k955.subnet.service.impl;
 
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.JsonNodeFactory;
 import com.k955.subnet.Util.RolePolicy;
 import com.k955.subnet.dtos.Board.BoardResponse;
 import com.k955.subnet.dtos.Meeting.*;

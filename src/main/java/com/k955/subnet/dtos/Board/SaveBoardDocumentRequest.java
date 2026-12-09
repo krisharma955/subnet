@@ -1,6 +1,6 @@
 package com.k955.subnet.dtos.Board;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import jakarta.validation.constraints.NotNull;
 
 public record SaveBoardDocumentRequest(
