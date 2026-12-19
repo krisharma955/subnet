@@ -92,17 +92,23 @@ public class PinnedMessageServiceImpl implements PinnedMessageService {
     public void unpinMessage(UUID channelId, UUID messageId) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
 
-        boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
-        if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
-        }
+        ChannelMember channelMember = channelMemberRepository.findByChannelIdAndUserId(channelId, userId)
+                .orElseThrow(() -> new BadRequestException(
+                        ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found."
+                ));
 
         PinnedMessage pinnedMessage = pinnedMessageRepository.findByChannelIdAndMessageId(channelId, messageId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         ErrorCode.PINNED_MESSAGE_NOT_FOUND, "The Pinned Message can't be loaded at the moment. Try Later!"
                 ));
 
-        if(!pinnedMessage.getPinnedBy().getId().equals(userId)) {
+        if (!pinnedMessage.getChannel().getId().equals(channelId) || !pinnedMessage.getMessage().getChannel().getId().equals(channelId)) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The pinned message does not belong to this channel.");
+        }
+
+        boolean isPinner = pinnedMessage.getPinnedBy().getId().equals(userId);
+        boolean canModeratePins = rolePolicy.canPinMessage(channelMember.getRole());
+        if(!isPinner && !canModeratePins) {
             throw new BadRequestException(ErrorCode.BAD_REQUEST, "You are not authorized to unpin this message.");
         }
 

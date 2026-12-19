@@ -261,6 +261,13 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
                         ErrorCode.EVENT_NOT_FOUND, "The Event Details can't be loaded at the moment. Try Again!"
                 ));
 
+        if (calendarEvent.getScope() != Scope.WORKSPACE || calendarEvent.getWorkspace() == null
+                || !calendarEvent.getWorkspace().getId().equals(workspaceId)) {
+            throw new ResourceNotFoundException(
+                    ErrorCode.EVENT_NOT_FOUND, "Event not found"
+            );
+        }
+
         if (calendarEvent.getType() != Type.TASK) {
             throw new BadRequestException(
                     ErrorCode.BAD_REQUEST, "Only tasks can have an assignee"
@@ -298,6 +305,13 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
                         ErrorCode.EVENT_NOT_FOUND, "The Event Details can't be loaded at the moment. Try Again!"
                 ));
 
+        if (calendarEvent.getScope() != Scope.WORKSPACE || calendarEvent.getWorkspace() == null
+                || !calendarEvent.getWorkspace().getId().equals(workspaceId)) {
+            throw new ResourceNotFoundException(
+                    ErrorCode.EVENT_NOT_FOUND, "Event not found"
+            );
+        }
+
         if (calendarEvent.getType() != Type.TASK) {
             throw new BadRequestException(
                     ErrorCode.BAD_REQUEST, "Only tasks can have an assignee"
@@ -305,8 +319,6 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
         }
 
         calendarEvent.setAssignedTo(null);
-
-        calendarEventRepository.save(calendarEvent);
 
         CalendarEvent saved = calendarEventRepository.save(calendarEvent);
 

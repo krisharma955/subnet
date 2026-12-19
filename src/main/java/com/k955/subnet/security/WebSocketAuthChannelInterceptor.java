@@ -33,6 +33,8 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
 
     private static final Pattern BOARD_TOPIC_PATTERN =
             Pattern.compile("^/topic/boards/([0-9a-fA-F-]{36})/(events|presence)$");
+    private static final Pattern BOARD_SEND_PATTERN =
+            Pattern.compile("^/app/boards/([0-9a-fA-F-]{36})/(update|cursor|selection)$");
 
     private final JwtAuthUtil jwtAuthUtil;
     private final UserRepository userRepository;
@@ -129,8 +131,19 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
     }
 
     private void handleSend(StompHeaderAccessor accessor) {
-        if (accessor.getUser() == null) {
+        Principal principal = accessor.getUser();
+        if (principal == null) {
             throw new MessageDeliveryException("Unauthenticated WebSocket SEND.");
+        }
+
+        String destination = accessor.getDestination();
+        if (destination == null) {
+            throw new MessageDeliveryException("Missing send destination.");
+        }
+
+        Matcher matcher = BOARD_SEND_PATTERN.matcher(destination);
+        if (!matcher.matches()) {
+            throw new MessageDeliveryException("Unsupported or unauthorized WebSocket destination: " + destination);
         }
     }
 }

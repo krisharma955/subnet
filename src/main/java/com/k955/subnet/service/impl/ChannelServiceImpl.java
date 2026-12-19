@@ -166,7 +166,14 @@ public class ChannelServiceImpl implements ChannelService {
     @Override
     @Transactional(readOnly = true)
     public Page<ChannelResponse> getDiscoverableChannels(UUID workspaceId, Pageable pageable) {
-        return channelRepository.findAllByWorkspaceId(workspaceId, pageable)
+        UUID userId = jwtAuthUtil.getCurrentUserId();
+
+        boolean workspaceMembership = workspaceMemberRepository.existsByWorkspaceIdAndUserId(workspaceId, userId);
+        if(!workspaceMembership) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Your Membership related to this Workspace was not found.");
+        }
+
+        return channelRepository.findDiscoverableByWorkspaceIdForUser(workspaceId, userId, pageable)
                 .map(channelMapper::toChannelResponse);
     }
 
@@ -186,6 +193,11 @@ public class ChannelServiceImpl implements ChannelService {
 
         if(channel.getType().equals(Type.PRIVATE)) {
             throw new BadRequestException(ErrorCode.BAD_REQUEST, "The Channel is PRIVATE. Request to join the channel.");
+        }
+
+        boolean alreadyMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
+        if(alreadyMember) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "You are already a member of this Channel.");
         }
 
         User user = userRepository.findById(userId)
@@ -232,6 +244,17 @@ public class ChannelServiceImpl implements ChannelService {
             throw new BadRequestException(ErrorCode.BAD_REQUEST, "The Channel is already PUBLIC. You can join it directly");
         }
 
+        boolean alreadyMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
+        if(alreadyMember) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "You are already a member of this Channel.");
+        }
+
+        boolean hasPendingRequest = channelJoinRequestRepository
+                .existsByChannelIdAndUserIdAndStatus(channelId, userId, Status.PENDING);
+        if(hasPendingRequest) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "You already have a pending join request for this Channel.");
+        }
+
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         ErrorCode.USER_NOT_FOUND, "The User Details can't be loaded at the moment. Try Later!"
@@ -265,6 +288,10 @@ public class ChannelServiceImpl implements ChannelService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         ErrorCode.CHANNEL_JOIN_REQUEST_NOT_FOUND, "Join Request not found!"
                 ));
+
+        if(!channelJoinRequest.getStatus().equals(Status.PENDING)) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only pending join requests can be cancelled.");
+        }
 
         channelJoinRequest.setStatus(Status.CANCELLED);
         channelJoinRequestRepository.save(channelJoinRequest);
@@ -314,6 +341,11 @@ public class ChannelServiceImpl implements ChannelService {
                                 ErrorCode.USER_NOT_FOUND, "The requested user's details can't be loaded at the moment."
                         ));
 
+        boolean alreadyMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, newMember.getId());
+        if(alreadyMember) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The requested user is already a member of this Channel.");
+        }
+
         channelJoinRequest.setStatus(Status.APPROVED);
         channelJoinRequest.setReviewedBy(user);
         channelJoinRequest.setReviewedAt(Instant.now());
@@ -332,6 +364,7 @@ public class ChannelServiceImpl implements ChannelService {
     }
 
     @Override
+    @Transactional
     public ChannelJoinRequestResponse rejectRequest(UUID channelId, UUID requestId) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
 
@@ -342,13 +375,8 @@ public class ChannelServiceImpl implements ChannelService {
 
         com.k955.subnet.enums.ChannelMember.Role role = channelMember.getRole();
         if(!role.equals(com.k955.subnet.enums.ChannelMember.Role.ADMIN) && !role.equals(com.k955.subnet.enums.ChannelMember.Role.MODERATOR)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only Admins/Moderators can approve requests.");
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only Admins/Moderators can reject requests.");
         }
-
-        Channel channel = channelRepository.findById(channelId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        ErrorCode.CHANNEL_NOT_FOUND, "The Channel Details can't be loaded at the moment. Try Later!"
-                ));
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -360,6 +388,14 @@ public class ChannelServiceImpl implements ChannelService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         ErrorCode.CHANNEL_JOIN_REQUEST_NOT_FOUND, "Join Request not found!"
                 ));
+
+        if(!channelJoinRequest.getChannel().getId().equals(channelId)) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The Join Request is not associated with this Channel.");
+        }
+
+        if(!channelJoinRequest.getStatus().equals(Status.PENDING)) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The Join Request is already addressed and is not Pending anymore.");
+        }
 
         channelJoinRequest.setStatus(Status.REJECTED);
         channelJoinRequest.setReviewedBy(user);

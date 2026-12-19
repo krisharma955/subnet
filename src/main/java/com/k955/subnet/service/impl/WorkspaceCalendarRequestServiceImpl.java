@@ -121,7 +121,7 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
 
         if(!rolePolicy.canEditEventStatus(role)) {
             throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Only Owners/Admins are approve requests."
+                    ErrorCode.BAD_REQUEST, "Only Owners/Admins can view submitted requests."
             );
         }
 
@@ -195,11 +195,27 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
                         ErrorCode.CALENDAR_EVENT_NOT_FOUND, "The Request Details can't be loaded at the moment. Try Later!"
                 ));
 
-        if(!rolePolicy.canEditEventStatus(role)) {
-            throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Only Owners/Admins are approve requests."
+        if (!calendarEventRequest.getWorkspace().getId().equals(workspaceId)) {
+            throw new ResourceNotFoundException(
+                    ErrorCode.CALENDAR_EVENT_NOT_FOUND, "Event request not found"
             );
         }
+
+        if(!rolePolicy.canEditEventStatus(role)) {
+            throw new BadRequestException(
+                    ErrorCode.BAD_REQUEST, "Only Owners/Admins can approve requests."
+            );
+        }
+
+        if (calendarEventRequest.getRequestStatus() != RequestStatus.PENDING) {
+            throw new BadRequestException(
+                    ErrorCode.BAD_REQUEST, "Only pending requests can be approved"
+            );
+        }
+
+        User assignedTo = getWorkspaceAssignee(workspaceId, calendarEventRequest.getAssignedTo() != null
+                ? calendarEventRequest.getAssignedTo().getId()
+                : null);
 
         calendarEventRequest.setRequestStatus(RequestStatus.APPROVED);
         calendarEventRequest.setReviewedBy(user);
@@ -216,7 +232,7 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
                 .createdBy(saved.getRequestedBy())
                 .personalOwner(saved.getRequestedBy())
                 .workspace(workspace)
-                .assignedTo(saved.getAssignedTo())
+                .assignedTo(assignedTo)
                 .approvedBy(saved.getReviewedBy())
                 .startAt(saved.getStartAt())
                 .endAt(saved.getEndAt())
@@ -252,7 +268,7 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
 
         if(!rolePolicy.canEditEventStatus(role)) {
             throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Only Owners/Admins are approve requests."
+                    ErrorCode.BAD_REQUEST, "Only Owners/Admins can reject requests."
             );
         }
 
