@@ -5,10 +5,9 @@ import com.k955.subnet.dtos.Message.MessageResponse;
 import com.k955.subnet.dtos.Message.UpdateMessageRequest;
 import com.k955.subnet.dtos.MessageReaction.MessageReactionRequest;
 import com.k955.subnet.dtos.MessageReaction.MessageReactionResponse;
-import com.k955.subnet.entity.Channel;
-import com.k955.subnet.entity.Message;
-import com.k955.subnet.entity.MessageReaction;
-import com.k955.subnet.entity.User;
+import com.k955.subnet.entity.*;
+import com.k955.subnet.enums.Notification.NotificationReferenceType;
+import com.k955.subnet.enums.Notification.Type;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
 import com.k955.subnet.exception.ResourceNotFoundException;
@@ -17,6 +16,7 @@ import com.k955.subnet.mapper.MessageReactionMapper;
 import com.k955.subnet.repository.*;
 import com.k955.subnet.security.JwtAuthUtil;
 import com.k955.subnet.service.MessageService;
+import com.k955.subnet.service.NotificationService;
 import com.k955.subnet.specification.MessageSearchSpecification;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -40,6 +40,7 @@ public class MessageServiceImpl implements MessageService {
     private final MessageMapper messageMapper;
     private final MessageReactionRepository messageReactionRepository;
     private final MessageReactionMapper messageReactionMapper;
+    private final NotificationService notificationService;
 
     @Override
     @Transactional
@@ -65,6 +66,24 @@ public class MessageServiceImpl implements MessageService {
                 .content(messageRequest.content())
                 .build();
         Message savedMessage = messageRepository.save(message);
+
+        List<ChannelMember> channelMembers = channelMemberRepository.findAllByChannelId(channelId);
+        for(ChannelMember channelMember : channelMembers) {
+            User recipient = channelMember.getUser();
+            if(!recipient.getId().equals(userId)) {
+                notificationService.createNotification(
+                        recipient,
+                        user,
+                        Type.MESSAGE,
+                        user.getName() + " sent a message",
+                        "New message in #" + channel.getName(),
+                        NotificationReferenceType.MESSAGE,
+                        savedMessage.getId(),
+                        channel.getWorkspace(),
+                        channel
+                );
+            }
+        }
 
         return messageMapper.toMessageResponse(savedMessage);
     }

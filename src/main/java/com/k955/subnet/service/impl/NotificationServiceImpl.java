@@ -2,7 +2,11 @@ package com.k955.subnet.service.impl;
 
 import com.k955.subnet.dtos.Notification.NotificationResponse;
 import com.k955.subnet.dtos.Notification.UnreadCountResponse;
+import com.k955.subnet.entity.Channel;
 import com.k955.subnet.entity.Notification;
+import com.k955.subnet.entity.User;
+import com.k955.subnet.entity.Workspace;
+import com.k955.subnet.enums.Notification.NotificationReferenceType;
 import com.k955.subnet.enums.Notification.Type;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
@@ -120,6 +124,27 @@ public class NotificationServiceImpl implements NotificationService {
     public void clearNotificationHistory() {
         UUID userId = jwtAuthUtil.getCurrentUserId();
         notificationRepository.deleteAllByRecipientId(userId);
+    }
+
+    @Override
+    @Transactional
+    public void createNotification(
+            User recipient, User actor, Type type, String title, String description,
+            NotificationReferenceType notificationReferenceType, UUID referenceId, Workspace workspace, Channel channel
+    ) {
+        Notification notification = Notification.builder()
+                .recipient(recipient)
+                .actor(actor)
+                .type(type)
+                .title(title)
+                .description(description)
+                .notificationReferenceType(notificationReferenceType)
+                .referenceId(referenceId)
+                .workspace(workspace)
+                .channel(channel)
+                .isRead(false)
+                .build();
+        notificationRepository.save(notification);
     }
 
 }
