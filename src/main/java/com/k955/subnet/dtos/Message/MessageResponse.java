@@ -5,6 +5,7 @@ import com.k955.subnet.dtos.User.UserProfileResponse;
 
 import java.time.Instant;
 import java.util.UUID;
+import java.util.List;
 
 public record MessageResponse(
         UUID id,
@@ -13,6 +14,7 @@ public record MessageResponse(
         String content,
         ParentMessageResponse parentMessage,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        List<MentionedUserResponse> mentions
 ) {
 }

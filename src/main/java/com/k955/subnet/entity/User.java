@@ -34,6 +34,9 @@ public class User {
     @Column(name = "clerk_user_id")
     String clerkUserId;
 
+    @OneToOne(mappedBy = "user", fetch = FetchType.LAZY)
+    UserProfile userProfile;
+
     @Builder.Default
     @Column(nullable = false)
     @Enumerated(EnumType.STRING)

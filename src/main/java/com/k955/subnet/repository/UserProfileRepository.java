@@ -14,4 +14,6 @@ public interface UserProfileRepository extends JpaRepository<UserProfile, UUID> 
 
     boolean existsByUsername(String username);
 
+    Optional<UserProfile> findByUsernameIgnoreCase(String username);
+
 }

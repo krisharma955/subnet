@@ -22,8 +22,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
@@ -37,6 +41,8 @@ public class MessageServiceImpl implements MessageService {
     private final MessageMapper messageMapper;
     private final MessageReactionRepository messageReactionRepository;
     private final MessageReactionMapper messageReactionMapper;
+    private final MessageMentionRepository messageMentionRepository;
+    private final UserProfileRepository userProfileRepository;
 
     @Override
     @Transactional
@@ -74,6 +80,7 @@ public class MessageServiceImpl implements MessageService {
                 .content(messageRequest.content())
                 .build();
         Message savedMessage = messageRepository.save(message);
+        persistMentions(savedMessage, messageRequest.content(), messageRequest.mentions());
 
         return messageMapper.toMessageResponse(savedMessage);
     }
@@ -123,8 +130,14 @@ public class MessageServiceImpl implements MessageService {
             throw new BadRequestException(ErrorCode.INVALID_REQUEST, "Only the sender can edit their messages");
         }
 
-        if(updateMessageRequest.content() != null && !updateMessageRequest.content().isBlank()) {
+        boolean contentChanged = updateMessageRequest.content() != null && !updateMessageRequest.content().isBlank();
+        if(contentChanged) {
             message.setContent(updateMessageRequest.content());
+        }
+
+        if (updateMessageRequest.mentions() != null || contentChanged) {
+            List<String> usernames = updateMessageRequest.mentions() == null ? List.of() : updateMessageRequest.mentions();
+            replaceMentions(message, message.getContent(), usernames);
         }
 
         Message savedMessage = messageRepository.save(message);
@@ -209,8 +222,50 @@ public class MessageServiceImpl implements MessageService {
                 .parentMessage(message)
                 .build();
         Message savedReply = messageRepository.save(reply);
+        persistMentions(savedReply, messageRequest.content(), messageRequest.mentions());
 
         return messageMapper.toMessageResponse(savedReply);
+    }
+
+    private void persistMentions(Message message, String content, List<String> usernames) {
+        if (usernames == null || usernames.isEmpty()) return;
+        replaceMentions(message, content, usernames);
+    }
+
+    private void replaceMentions(Message message, String content, List<String> usernames) {
+        Set<UUID> retainedUserIds = new HashSet<>();
+        List<MessageMention> mentions = new ArrayList<>();
+
+        for (String requestedUsername : usernames) {
+            if (requestedUsername == null || requestedUsername.isBlank()) {
+                throw new BadRequestException(ErrorCode.BAD_REQUEST, "Mention usernames cannot be blank.");
+            }
+
+            String username = requestedUsername.trim();
+            if (!containsMention(content, username)) {
+                throw new BadRequestException(ErrorCode.BAD_REQUEST, "Mention username must appear in message content.");
+            }
+
+            User mentionedUser = userProfileRepository.findByUsernameIgnoreCase(username)
+                    .map(UserProfile::getUser)
+                    .orElseThrow(() -> new BadRequestException(ErrorCode.BAD_REQUEST, "Mentioned user was not found."));
+            if (!channelMemberRepository.existsByChannelIdAndUserId(message.getChannel().getId(), mentionedUser.getId())) {
+                throw new BadRequestException(ErrorCode.BAD_REQUEST, "Mentioned user must belong to this channel.");
+            }
+            if (retainedUserIds.add(mentionedUser.getId())) {
+                mentions.add(MessageMention.builder().message(message).mentionedUser(mentionedUser).build());
+            }
+        }
+
+        message.getMentions().clear();
+        messageMentionRepository.deleteAllByMessageId(message.getId());
+        messageMentionRepository.saveAll(mentions);
+        message.getMentions().addAll(mentions);
+    }
+
+    private boolean containsMention(String content, String username) {
+        String token = "(?<![A-Za-z0-9._%+-])@" + Pattern.quote(username) + "(?![A-Za-z0-9])";
+        return Pattern.compile(token, Pattern.CASE_INSENSITIVE).matcher(content).find();
     }
 
     @Override

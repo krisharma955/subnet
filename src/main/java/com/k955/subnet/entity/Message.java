@@ -46,6 +46,10 @@ public class Message {
     @Builder.Default
     List<MessageAttachment> messageAttachments = new ArrayList<>();
 
+    @OneToMany(mappedBy = "message", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    List<MessageMention> mentions = new ArrayList<>();
+
     @Column(nullable = false, updatable = false)
     Instant createdAt;
 
