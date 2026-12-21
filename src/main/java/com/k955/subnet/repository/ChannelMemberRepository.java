@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,6 +23,8 @@ public interface ChannelMemberRepository extends JpaRepository<ChannelMember, UU
     void deleteAllByChannelId(UUID channelId);
 
     List<ChannelMember> findAllByChannelId(UUID channelId);
+
+    List<ChannelMember> findAllByUserIdAndChannelIdIn(UUID userId, Collection<UUID> channelIds);
 
     @Query("""
             SELECT profile

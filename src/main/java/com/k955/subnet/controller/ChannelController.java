@@ -1,6 +1,8 @@
 package com.k955.subnet.controller;
 
 import com.k955.subnet.dtos.Channel.ChannelResponse;
+import com.k955.subnet.dtos.Channel.ChannelAccessStateResponse;
+import com.k955.subnet.dtos.Channel.ChannelDiscoveryResponse;
 import com.k955.subnet.dtos.Channel.CreateChannelRequest;
 import com.k955.subnet.dtos.Channel.UpdateChannelRequest;
 import com.k955.subnet.service.ChannelService;
@@ -54,6 +56,19 @@ public class ChannelController {
             @PageableDefault(size = 10, sort = "updatedAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
         return ResponseEntity.ok(channelService.getDiscoverableChannels(workspaceId, pageable));
+    }
+
+    @GetMapping("/{workspaceId}/channels/discovery")
+    public ResponseEntity<Page<ChannelDiscoveryResponse>> getChannelDiscovery(
+            @PathVariable UUID workspaceId,
+            @PageableDefault(size = 20, sort = "updatedAt", direction = Sort.Direction.DESC) Pageable pageable
+    ) {
+        return ResponseEntity.ok(channelService.getChannelDiscovery(workspaceId, pageable));
+    }
+
+    @GetMapping("/channels/{channelId}/access-state")
+    public ResponseEntity<ChannelAccessStateResponse> getChannelAccessState(@PathVariable UUID channelId) {
+        return ResponseEntity.ok(channelService.getChannelAccessState(channelId));
     }
 
     @DeleteMapping("/channels/{channelId}/leave")

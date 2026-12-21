@@ -3,13 +3,18 @@ package com.k955.subnet.service.impl;
 import com.k955.subnet.dtos.Channel.ChannelResponse;
 import com.k955.subnet.dtos.Channel.CreateChannelRequest;
 import com.k955.subnet.dtos.Channel.UpdateChannelRequest;
+import com.k955.subnet.dtos.Channel.ChannelAccessStateResponse;
+import com.k955.subnet.dtos.Channel.ChannelDiscoveryResponse;
 import com.k955.subnet.dtos.ChannelJoinRequest.ChannelJoinRequestResponse;
+import com.k955.subnet.dtos.ChannelJoinRequest.ChannelJoinRequestReviewResponse;
 import com.k955.subnet.entity.*;
 import com.k955.subnet.enums.Channel.Type;
 import com.k955.subnet.enums.ChannelJoinRequest.Status;
 import com.k955.subnet.enums.WorkspaceMember.Role;
 import com.k955.subnet.exception.BadRequestException;
+import com.k955.subnet.exception.ConflictException;
 import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ForbiddenException;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.mapper.ChannelJoinRequestMapper;
 import com.k955.subnet.mapper.ChannelMapper;
@@ -21,8 +26,14 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -178,6 +189,62 @@ public class ChannelServiceImpl implements ChannelService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Page<ChannelDiscoveryResponse> getChannelDiscovery(UUID workspaceId, Pageable pageable) {
+        UUID userId = jwtAuthUtil.getCurrentUserId();
+        if (!workspaceMemberRepository.existsByWorkspaceIdAndUserId(workspaceId, userId)) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Your Membership related to this Workspace was not found.");
+        }
+
+        Page<Channel> channels = channelRepository.findAllByWorkspaceId(workspaceId, pageable);
+        List<UUID> channelIds = channels.getContent().stream().map(Channel::getId).toList();
+        if (channelIds.isEmpty()) return channels.map(channel -> toDiscoveryResponse(channel, false, null));
+
+        Set<UUID> memberChannelIds = new HashSet<>();
+        channelMemberRepository.findAllByUserIdAndChannelIdIn(userId, channelIds)
+                .forEach(member -> memberChannelIds.add(member.getChannel().getId()));
+
+        Map<UUID, ChannelJoinRequest> latestRequests = new HashMap<>();
+        channelJoinRequestRepository.findAllByUserIdAndChannelIdInOrderByRequestedAtDesc(userId, channelIds)
+                .forEach(request -> latestRequests.putIfAbsent(request.getChannel().getId(), request));
+
+        return channels.map(channel -> toDiscoveryResponse(
+                channel,
+                memberChannelIds.contains(channel.getId()),
+                latestRequests.get(channel.getId())
+        ));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ChannelAccessStateResponse getChannelAccessState(UUID channelId) {
+        UUID userId = jwtAuthUtil.getCurrentUserId();
+        Channel channel = channelRepository.findById(channelId)
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.CHANNEL_NOT_FOUND, "Channel not found."));
+        if (!workspaceMemberRepository.existsByWorkspaceIdAndUserId(channel.getWorkspace().getId(), userId)) {
+            throw new ResourceNotFoundException(ErrorCode.CHANNEL_NOT_FOUND, "Channel not found.");
+        }
+
+        boolean isMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
+        ChannelJoinRequest request = channelJoinRequestRepository
+                .findFirstByChannelIdAndUserIdOrderByRequestedAtDesc(channelId, userId)
+                .orElse(null);
+        Status status = request == null ? null : request.getStatus();
+        boolean canJoin = channel.getType() == Type.PUBLIC && !isMember;
+        boolean canRequestAccess = channel.getType() == Type.PRIVATE && !isMember
+                && status != Status.PENDING;
+        return new ChannelAccessStateResponse(
+                channelId,
+                channel.getType(),
+                isMember,
+                status,
+                request == null ? null : request.getId(),
+                canJoin,
+                canRequestAccess
+        );
+    }
+
+    @Override
     @Transactional
     public void joinPublicChannel(UUID channelId) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
@@ -264,7 +331,12 @@ public class ChannelServiceImpl implements ChannelService {
                 .channel(channel)
                 .user(user)
                 .build();
-        ChannelJoinRequest saved = channelJoinRequestRepository.save(channelJoinRequest);
+        ChannelJoinRequest saved;
+        try {
+            saved = channelJoinRequestRepository.saveAndFlush(channelJoinRequest);
+        } catch (DataIntegrityViolationException exception) {
+            throw new ConflictException(ErrorCode.DUPLICATE_EVENT, "A pending request already exists for this Channel.");
+        }
 
         return channelJoinRequestMapper.toChannelJoinRequestResponse(saved);
     }
@@ -284,7 +356,7 @@ public class ChannelServiceImpl implements ChannelService {
         if(!workspaceMembership) throw new BadRequestException(ErrorCode.BAD_REQUEST, "Your Membership related to this Workspace was not found.");
 
         ChannelJoinRequest channelJoinRequest = channelJoinRequestRepository
-                .findByChannelIdAndUserId(channelId, userId)
+                .findFirstByChannelIdAndUserIdOrderByRequestedAtDesc(channelId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         ErrorCode.CHANNEL_JOIN_REQUEST_NOT_FOUND, "Join Request not found!"
                 ));
@@ -301,21 +373,11 @@ public class ChannelServiceImpl implements ChannelService {
     @Transactional
     public ChannelJoinRequestResponse approveRequest(UUID channelId, UUID requestId) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
-
-        ChannelMember channelMember = channelMemberRepository.findByChannelIdAndUserId(channelId, userId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Membership related to this Channel was not found."
-                ));
-
-        com.k955.subnet.enums.ChannelMember.Role role = channelMember.getRole();
-        if(!role.equals(com.k955.subnet.enums.ChannelMember.Role.ADMIN) && !role.equals(com.k955.subnet.enums.ChannelMember.Role.MODERATOR)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only Admins/Moderators can approve requests.");
-        }
-
         Channel channel = channelRepository.findById(channelId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         ErrorCode.CHANNEL_NOT_FOUND, "The Channel Details can't be loaded at the moment. Try Later!"
                 ));
+        requireCanReviewRequests(channel, userId);
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -367,16 +429,11 @@ public class ChannelServiceImpl implements ChannelService {
     @Transactional
     public ChannelJoinRequestResponse rejectRequest(UUID channelId, UUID requestId) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
-
-        ChannelMember channelMember = channelMemberRepository.findByChannelIdAndUserId(channelId, userId)
+        Channel channel = channelRepository.findById(channelId)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Membership related to this Channel was not found."
+                        ErrorCode.CHANNEL_NOT_FOUND, "The Channel Details can't be loaded at the moment. Try Later!"
                 ));
-
-        com.k955.subnet.enums.ChannelMember.Role role = channelMember.getRole();
-        if(!role.equals(com.k955.subnet.enums.ChannelMember.Role.ADMIN) && !role.equals(com.k955.subnet.enums.ChannelMember.Role.MODERATOR)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only Admins/Moderators can reject requests.");
-        }
+        requireCanReviewRequests(channel, userId);
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -404,6 +461,88 @@ public class ChannelServiceImpl implements ChannelService {
         ChannelJoinRequest saved = channelJoinRequestRepository.save(channelJoinRequest);
 
         return channelJoinRequestMapper.toChannelJoinRequestResponse(saved);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ChannelJoinRequestReviewResponse> getPendingRequests(UUID channelId, Pageable pageable) {
+        UUID userId = jwtAuthUtil.getCurrentUserId();
+        Channel channel = channelRepository.findById(channelId)
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.CHANNEL_NOT_FOUND, "Channel not found."));
+        requireCanReviewRequests(channel, userId);
+        return channelJoinRequestRepository.findAllByChannelIdAndStatus(channelId, Status.PENDING, pageable)
+                .map(this::toReviewResponse);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ChannelJoinRequestReviewResponse> getWorkspacePendingRequests(UUID workspaceId, Pageable pageable) {
+        UUID userId = jwtAuthUtil.getCurrentUserId();
+        WorkspaceMember membership = workspaceMemberRepository.findByWorkspaceIdAndUserId(workspaceId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.WORKSPACE_MEMBER_NOT_FOUND, "Your Membership related to this Workspace was not found."
+                ));
+        if (membership.getRole() != Role.OWNER && membership.getRole() != Role.ADMIN) {
+            throw new ForbiddenException(ErrorCode.FORBIDDEN, "Only workspace owners and admins can review requests across the workspace.");
+        }
+        return channelJoinRequestRepository.findAllByWorkspaceIdAndStatus(workspaceId, Status.PENDING, pageable)
+                .map(this::toReviewResponse);
+    }
+
+    private ChannelDiscoveryResponse toDiscoveryResponse(
+            Channel channel, boolean isMember, ChannelJoinRequest request
+    ) {
+        Status status = request == null ? null : request.getStatus();
+        boolean canJoin = channel.getType() == Type.PUBLIC && !isMember;
+        boolean canRequestAccess = channel.getType() == Type.PRIVATE && !isMember
+                && status != Status.PENDING;
+        return new ChannelDiscoveryResponse(
+                channel.getId(),
+                channel.getName(),
+                channel.getDescription(),
+                channel.getType(),
+                channel.getWorkspace().getId(),
+                channel.getCreatedAt(),
+                channel.getUpdatedAt(),
+                isMember,
+                status,
+                request == null ? null : request.getId(),
+                canJoin,
+                canRequestAccess
+        );
+    }
+
+    private void requireCanReviewRequests(Channel channel, UUID userId) {
+        boolean workspaceApprover = workspaceMemberRepository
+                .findByWorkspaceIdAndUserId(channel.getWorkspace().getId(), userId)
+                .map(membership -> membership.getRole() == Role.OWNER || membership.getRole() == Role.ADMIN)
+                .orElse(false);
+        boolean channelApprover = channelMemberRepository.findByChannelIdAndUserId(channel.getId(), userId)
+                .map(member -> member.getRole() == com.k955.subnet.enums.ChannelMember.Role.ADMIN
+                        || member.getRole() == com.k955.subnet.enums.ChannelMember.Role.MODERATOR)
+                .orElse(false);
+        if (!workspaceApprover && !channelApprover) {
+            throw new ForbiddenException(ErrorCode.FORBIDDEN, "You are not allowed to review requests for this channel.");
+        }
+    }
+
+    private ChannelJoinRequestReviewResponse toReviewResponse(ChannelJoinRequest request) {
+        User requester = request.getUser();
+        UserProfile profile = requester.getUserProfile();
+        return new ChannelJoinRequestReviewResponse(
+                request.getId(),
+                request.getChannel().getId(),
+                request.getChannel().getName(),
+                requester.getId(),
+                requester.getName(),
+                profile == null ? null : profile.getUsername(),
+                profile == null ? null : profile.getAvatarKey(),
+                profile == null ? null : profile.getAvatarSeed(),
+                request.getStatus(),
+                request.getRequestedAt(),
+                request.getReviewedBy() == null ? null : request.getReviewedBy().getId(),
+                request.getReviewedAt()
+        );
     }
 
 }
