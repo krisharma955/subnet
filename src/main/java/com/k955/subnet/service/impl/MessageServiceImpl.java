@@ -6,8 +6,6 @@ import com.k955.subnet.dtos.Message.UpdateMessageRequest;
 import com.k955.subnet.dtos.MessageReaction.MessageReactionRequest;
 import com.k955.subnet.dtos.MessageReaction.MessageReactionResponse;
 import com.k955.subnet.entity.*;
-import com.k955.subnet.enums.Notification.NotificationReferenceType;
-import com.k955.subnet.enums.Notification.Type;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
 import com.k955.subnet.exception.ResourceNotFoundException;
@@ -16,7 +14,6 @@ import com.k955.subnet.mapper.MessageReactionMapper;
 import com.k955.subnet.repository.*;
 import com.k955.subnet.security.JwtAuthUtil;
 import com.k955.subnet.service.MessageService;
-import com.k955.subnet.service.NotificationService;
 import com.k955.subnet.specification.MessageSearchSpecification;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -40,20 +37,31 @@ public class MessageServiceImpl implements MessageService {
     private final MessageMapper messageMapper;
     private final MessageReactionRepository messageReactionRepository;
     private final MessageReactionMapper messageReactionMapper;
-    private final NotificationService notificationService;
 
     @Override
     @Transactional
     public MessageResponse sendMessage(UUID channelId, MessageRequest messageRequest) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
-
-        boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
-        if(!isChannelMember) throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Only Channel Members can send messages.");
-
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         ErrorCode.USER_NOT_FOUND, "Your User Details can't be loaded at the moment. Try Again!"
                 ));
+        return persistMessage(channelId, messageRequest, user);
+    }
+
+    @Override
+    @Transactional
+    public MessageResponse sendMessageFromWebSocket(UUID channelId, MessageRequest messageRequest, String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.USER_NOT_FOUND, "User not found."));
+        return persistMessage(channelId, messageRequest, user);
+    }
+
+    private MessageResponse persistMessage(UUID channelId, MessageRequest messageRequest, User user) {
+        UUID userId = user.getId();
+
+        boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
+        if(!isChannelMember) throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Only Channel Members can send messages.");
 
         Channel channel = channelRepository.findById(channelId)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -66,24 +74,6 @@ public class MessageServiceImpl implements MessageService {
                 .content(messageRequest.content())
                 .build();
         Message savedMessage = messageRepository.save(message);
-
-        List<ChannelMember> channelMembers = channelMemberRepository.findAllByChannelId(channelId);
-        for(ChannelMember channelMember : channelMembers) {
-            User recipient = channelMember.getUser();
-            if(!recipient.getId().equals(userId)) {
-                notificationService.createNotification(
-                        recipient,
-                        user,
-                        Type.MESSAGE,
-                        user.getName() + " sent a message",
-                        "New message in #" + channel.getName(),
-                        NotificationReferenceType.MESSAGE,
-                        savedMessage.getId(),
-                        channel.getWorkspace(),
-                        channel
-                );
-            }
-        }
 
         return messageMapper.toMessageResponse(savedMessage);
     }
@@ -166,22 +156,40 @@ public class MessageServiceImpl implements MessageService {
     @Transactional
     public MessageResponse replyToMessage(UUID messageId, MessageRequest messageRequest) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.USER_NOT_FOUND, "The User Details can't be loaded at this moment. Try Later!"
+                ));
+        return persistReply(null, messageId, messageRequest, user);
+    }
+
+    @Override
+    @Transactional
+    public MessageResponse replyToMessageFromWebSocket(
+            UUID channelId, UUID messageId, MessageRequest messageRequest, String userEmail
+    ) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.USER_NOT_FOUND, "User not found."));
+        return persistReply(channelId, messageId, messageRequest, user);
+    }
+
+    private MessageResponse persistReply(UUID expectedChannelId, UUID messageId, MessageRequest messageRequest, User user) {
+        UUID userId = user.getId();
 
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         ErrorCode.MESSAGE_NOT_FOUND, "The message can't be loaded at the moment."
                 ));
 
+        if (expectedChannelId != null && !message.getChannel().getId().equals(expectedChannelId)) {
+            throw new ResourceNotFoundException(ErrorCode.MESSAGE_NOT_FOUND, "The message can't be loaded at the moment.");
+        }
+
         boolean isChannelMember = channelMemberRepository
                 .existsByChannelIdAndUserId(message.getChannel().getId(), userId);
         if(!isChannelMember) {
             throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only Channel Members can access the chat");
         }
-
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        ErrorCode.USER_NOT_FOUND, "The User Details can't be loaded at this moment. Try Later!"
-                ));
 
         Channel channel = channelRepository.findById(message.getChannel().getId())
                 .orElseThrow(() -> new ResourceNotFoundException(

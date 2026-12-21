@@ -18,6 +18,8 @@ public interface MessageService {
 
     MessageResponse sendMessage(UUID channelId, @Valid MessageRequest messageRequest);
 
+    MessageResponse sendMessageFromWebSocket(UUID channelId, @Valid MessageRequest messageRequest, String userEmail);
+
     Page<MessageResponse> getChannelMessages(UUID channelId, Pageable pageable);
 
     MessageResponse getMessageById(UUID messageId);
@@ -27,6 +29,10 @@ public interface MessageService {
     void deleteMessageById(UUID messageId);
 
     MessageResponse replyToMessage(UUID messageId, @Valid MessageRequest messageRequest);
+
+    MessageResponse replyToMessageFromWebSocket(
+            UUID channelId, UUID messageId, @Valid MessageRequest messageRequest, String userEmail
+    );
 
     Page<MessageResponse> getReplies(UUID messageId, Pageable pageable);
 

@@ -6,6 +6,8 @@ import com.k955.subnet.enums.User.UserStatus;
 import com.k955.subnet.repository.UserRepository;
 import com.k955.subnet.repository.WorkspaceBoardRepository;
 import com.k955.subnet.repository.WorkspaceMemberRepository;
+import com.k955.subnet.repository.ChannelMemberRepository;
+import com.k955.subnet.repository.MessageRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
@@ -35,12 +37,20 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
             Pattern.compile("^/topic/boards/([0-9a-fA-F-]{36})/(events|presence)$");
     private static final Pattern BOARD_SEND_PATTERN =
             Pattern.compile("^/app/boards/([0-9a-fA-F-]{36})/(update|cursor|selection)$");
+    private static final Pattern CHANNEL_TOPIC_PATTERN =
+            Pattern.compile("^/topic/channels/([0-9a-fA-F-]{36})/messages$");
+    private static final Pattern CHANNEL_SEND_PATTERN =
+            Pattern.compile("^/app/channels/([0-9a-fA-F-]{36})/messages$");
+    private static final Pattern CHANNEL_REPLY_SEND_PATTERN =
+            Pattern.compile("^/app/channels/([0-9a-fA-F-]{36})/messages/([0-9a-fA-F-]{36})/replies$");
 
     private final JwtAuthUtil jwtAuthUtil;
     private final UserRepository userRepository;
     private final CustomUserDetailsService customUserDetailsService;
     private final WorkspaceBoardRepository workspaceBoardRepository;
     private final WorkspaceMemberRepository workspaceMemberRepository;
+    private final ChannelMemberRepository channelMemberRepository;
+    private final MessageRepository messageRepository;
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
@@ -110,24 +120,21 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
         }
 
         Matcher matcher = BOARD_TOPIC_PATTERN.matcher(destination);
-        if (!matcher.matches()) {
+        if (matcher.matches()) {
+            UUID boardId = UUID.fromString(matcher.group(1));
+            User user = findUser(principal);
+            WorkspaceBoard board = workspaceBoardRepository.findById(boardId)
+                    .orElseThrow(() -> new MessageDeliveryException("Board not found."));
+            boolean isMember = workspaceMemberRepository.existsByWorkspaceIdAndUserId(board.getWorkspace().getId(), user.getId());
+            if (!isMember) throw new MessageDeliveryException("Access denied to board subscription.");
+            return;
+        }
+
+        Matcher channelMatcher = CHANNEL_TOPIC_PATTERN.matcher(destination);
+        if (!channelMatcher.matches()) {
             throw new MessageDeliveryException("Unsupported or unauthorized WebSocket destination: " + destination);
         }
-
-        UUID boardId = UUID.fromString(matcher.group(1));
-        User user = userRepository.findByEmail(principal.getName())
-                .orElseThrow(() -> new MessageDeliveryException("Authenticated user not found."));
-
-        WorkspaceBoard board = workspaceBoardRepository.findById(boardId)
-                .orElseThrow(() -> new MessageDeliveryException("Board not found."));
-
-        boolean isMember = workspaceMemberRepository.existsByWorkspaceIdAndUserId(
-                board.getWorkspace().getId(),
-                user.getId()
-        );
-        if (!isMember) {
-            throw new MessageDeliveryException("Access denied to board subscription.");
-        }
+        requireChannelMember(UUID.fromString(channelMatcher.group(1)), principal);
     }
 
     private void handleSend(StompHeaderAccessor accessor) {
@@ -141,9 +148,35 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
             throw new MessageDeliveryException("Missing send destination.");
         }
 
-        Matcher matcher = BOARD_SEND_PATTERN.matcher(destination);
-        if (!matcher.matches()) {
-            throw new MessageDeliveryException("Unsupported or unauthorized WebSocket destination: " + destination);
+        if (BOARD_SEND_PATTERN.matcher(destination).matches()) return;
+        Matcher matcher = CHANNEL_SEND_PATTERN.matcher(destination);
+        if (matcher.matches()) {
+            requireChannelMember(UUID.fromString(matcher.group(1)), principal);
+            return;
+        }
+        matcher = CHANNEL_REPLY_SEND_PATTERN.matcher(destination);
+        if (matcher.matches()) {
+            UUID channelId = UUID.fromString(matcher.group(1));
+            UUID messageId = UUID.fromString(matcher.group(2));
+            requireChannelMember(channelId, principal);
+            boolean parentInChannel = messageRepository.findById(messageId)
+                    .map(message -> message.getChannel().getId().equals(channelId))
+                    .orElse(false);
+            if (!parentInChannel) throw new MessageDeliveryException("Reply parent not found in channel.");
+            return;
+        }
+        throw new MessageDeliveryException("Unsupported or unauthorized WebSocket destination: " + destination);
+    }
+
+    private User findUser(Principal principal) {
+        return userRepository.findByEmail(principal.getName())
+                .orElseThrow(() -> new MessageDeliveryException("Authenticated user not found."));
+    }
+
+    private void requireChannelMember(UUID channelId, Principal principal) {
+        User user = findUser(principal);
+        if (!channelMemberRepository.existsByChannelIdAndUserId(channelId, user.getId())) {
+            throw new MessageDeliveryException("Access denied to channel.");
         }
     }
 }
