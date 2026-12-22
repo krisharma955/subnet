@@ -21,6 +21,8 @@ import com.k955.subnet.mapper.ChannelMapper;
 import com.k955.subnet.repository.*;
 import com.k955.subnet.security.JwtAuthUtil;
 import com.k955.subnet.service.ChannelService;
+import com.k955.subnet.service.NotificationService;
+import com.k955.subnet.enums.Notification.NotificationReferenceType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -49,6 +51,7 @@ public class ChannelServiceImpl implements ChannelService {
     private final ChannelMemberRepository channelMemberRepository;
     private final ChannelJoinRequestRepository channelJoinRequestRepository;
     private final ChannelJoinRequestMapper channelJoinRequestMapper;
+    private final NotificationService notificationService;
 
     @Override
     @Transactional
@@ -337,6 +340,7 @@ public class ChannelServiceImpl implements ChannelService {
         } catch (DataIntegrityViolationException exception) {
             throw new ConflictException(ErrorCode.DUPLICATE_EVENT, "A pending request already exists for this Channel.");
         }
+        notifyRequestReviewers(saved, user);
 
         return channelJoinRequestMapper.toChannelJoinRequestResponse(saved);
     }
@@ -421,6 +425,17 @@ public class ChannelServiceImpl implements ChannelService {
                 .addedBy(user)
                 .build();
         channelMemberRepository.save(newChannelMember);
+        notificationService.createNotification(
+                channelJoinRequest.getUser(),
+                user,
+                com.k955.subnet.enums.Notification.Type.CHANNEL_REQUEST,
+                "Your request to join #" + channel.getName() + " was approved",
+                "You can now open the channel.",
+                NotificationReferenceType.CHANNEL_JOIN_REQUEST,
+                saved.getId(),
+                channel.getWorkspace(),
+                channel
+        );
 
         return channelJoinRequestMapper.toChannelJoinRequestResponse(saved);
     }
@@ -459,6 +474,17 @@ public class ChannelServiceImpl implements ChannelService {
         channelJoinRequest.setReviewedAt(Instant.now());
 
         ChannelJoinRequest saved = channelJoinRequestRepository.save(channelJoinRequest);
+        notificationService.createNotification(
+                channelJoinRequest.getUser(),
+                user,
+                com.k955.subnet.enums.Notification.Type.CHANNEL_REQUEST,
+                "Your request to join #" + channel.getName() + " was rejected",
+                "Your request was reviewed by " + user.getName() + ".",
+                NotificationReferenceType.CHANNEL_JOIN_REQUEST,
+                saved.getId(),
+                channel.getWorkspace(),
+                channel
+        );
 
         return channelJoinRequestMapper.toChannelJoinRequestResponse(saved);
     }
@@ -543,6 +569,33 @@ public class ChannelServiceImpl implements ChannelService {
                 request.getReviewedBy() == null ? null : request.getReviewedBy().getId(),
                 request.getReviewedAt()
         );
+    }
+
+    private void notifyRequestReviewers(ChannelJoinRequest request, User actor) {
+        Map<UUID, User> recipients = new HashMap<>();
+        channelMemberRepository.findAllByChannelId(request.getChannel().getId()).stream()
+                .filter(member -> member.getRole() == com.k955.subnet.enums.ChannelMember.Role.ADMIN
+                        || member.getRole() == com.k955.subnet.enums.ChannelMember.Role.MODERATOR)
+                .forEach(member -> recipients.put(member.getUser().getId(), member.getUser()));
+        workspaceMemberRepository.findAllByWorkspaceIdAndRoleIn(
+                        request.getChannel().getWorkspace().getId(), List.of(Role.OWNER, Role.ADMIN)
+                )
+                .forEach(member -> recipients.put(member.getUser().getId(), member.getUser()));
+        recipients.remove(actor.getId());
+
+        for (User recipient : recipients.values()) {
+            notificationService.createNotification(
+                    recipient,
+                    actor,
+                    com.k955.subnet.enums.Notification.Type.CHANNEL_REQUEST,
+                    "Access requested for #" + request.getChannel().getName(),
+                    actor.getName() + " requested access to the private channel.",
+                    NotificationReferenceType.CHANNEL_JOIN_REQUEST,
+                    request.getId(),
+                    request.getChannel().getWorkspace(),
+                    request.getChannel()
+            );
+        }
     }
 
 }

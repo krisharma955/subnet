@@ -20,6 +20,8 @@ import com.k955.subnet.repository.WorkspaceMemberRepository;
 import com.k955.subnet.repository.WorkspaceRepository;
 import com.k955.subnet.security.JwtAuthUtil;
 import com.k955.subnet.service.WorkspaceCalendarService;
+import com.k955.subnet.service.NotificationService;
+import com.k955.subnet.enums.Notification.NotificationReferenceType;
 import com.k955.subnet.specification.WorkspaceCalendarSpecification;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -41,6 +43,7 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
     private final UserRepository userRepository;
     private final WorkspaceCalendarMapper workspaceCalendarMapper;
     private final RolePolicy rolePolicy;
+    private final NotificationService notificationService;
 
     @Override
     @Transactional(readOnly = true)
@@ -135,6 +138,19 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
                 .endAt(workspaceEventRequest.endAt())
                 .build();
         CalendarEvent saved = calendarEventRepository.save(calendarEvent);
+        if (assignedTo != null && !assignedTo.getId().equals(user.getId())) {
+            notificationService.createNotification(
+                    assignedTo,
+                    user,
+                    com.k955.subnet.enums.Notification.Type.TASK_ASSIGNED,
+                    "You were assigned a task",
+                    "“" + saved.getTitle() + "” was added to the workspace calendar.",
+                    NotificationReferenceType.CALENDAR_EVENT,
+                    saved.getId(),
+                    workspace,
+                    null
+            );
+        }
 
         return workspaceCalendarMapper.toWorkspaceEventResponse(saved);
     }
@@ -274,11 +290,42 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
             );
         }
 
+        User previousAssignee = calendarEvent.getAssignedTo();
         User assignee = getWorkspaceAssignee(workspaceId, updateAssigneeRequest.assignedToId());
 
         calendarEvent.setAssignedTo(assignee);
 
         CalendarEvent saved = calendarEventRepository.save(calendarEvent);
+        User actor = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.USER_NOT_FOUND, "User not found."));
+        if (assignee != null && (previousAssignee == null || !previousAssignee.getId().equals(assignee.getId()))
+                && !assignee.getId().equals(actor.getId())) {
+            notificationService.createNotification(
+                    assignee,
+                    actor,
+                    com.k955.subnet.enums.Notification.Type.TASK_ASSIGNED,
+                    "You were assigned a task",
+                    "“" + saved.getTitle() + "” was assigned to you.",
+                    NotificationReferenceType.CALENDAR_EVENT,
+                    saved.getId(),
+                    saved.getWorkspace(),
+                    null
+            );
+        }
+        if (previousAssignee != null && (assignee == null || !previousAssignee.getId().equals(assignee.getId()))
+                && !previousAssignee.getId().equals(actor.getId())) {
+            notificationService.createNotification(
+                    previousAssignee,
+                    actor,
+                    com.k955.subnet.enums.Notification.Type.TASK_ASSIGNED,
+                    "Task assignment changed",
+                    "“" + saved.getTitle() + "” is no longer assigned to you.",
+                    NotificationReferenceType.CALENDAR_EVENT,
+                    saved.getId(),
+                    saved.getWorkspace(),
+                    null
+            );
+        }
 
         return workspaceCalendarMapper.toWorkspaceEventResponse(saved);
     }
@@ -318,9 +365,25 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
             );
         }
 
+        User previousAssignee = calendarEvent.getAssignedTo();
         calendarEvent.setAssignedTo(null);
 
         CalendarEvent saved = calendarEventRepository.save(calendarEvent);
+        if (previousAssignee != null && !previousAssignee.getId().equals(userId)) {
+            User actor = userRepository.findById(userId)
+                    .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.USER_NOT_FOUND, "User not found."));
+            notificationService.createNotification(
+                    previousAssignee,
+                    actor,
+                    com.k955.subnet.enums.Notification.Type.TASK_ASSIGNED,
+                    "Task assignment removed",
+                    "“" + saved.getTitle() + "” is no longer assigned to you.",
+                    NotificationReferenceType.CALENDAR_EVENT,
+                    saved.getId(),
+                    saved.getWorkspace(),
+                    null
+            );
+        }
 
         return workspaceCalendarMapper.toWorkspaceEventResponse(saved);
     }

@@ -119,6 +119,8 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
             throw new MessageDeliveryException("Missing subscription destination.");
         }
 
+        if (destination.equals("/user/queue/notifications")) return;
+
         Matcher matcher = BOARD_TOPIC_PATTERN.matcher(destination);
         if (matcher.matches()) {
             UUID boardId = UUID.fromString(matcher.group(1));

@@ -14,6 +14,9 @@ import com.k955.subnet.mapper.MessageReactionMapper;
 import com.k955.subnet.repository.*;
 import com.k955.subnet.security.JwtAuthUtil;
 import com.k955.subnet.service.MessageService;
+import com.k955.subnet.service.NotificationService;
+import com.k955.subnet.enums.Notification.NotificationReferenceType;
+import com.k955.subnet.enums.Notification.Type;
 import com.k955.subnet.specification.MessageSearchSpecification;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -25,6 +28,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -43,6 +48,7 @@ public class MessageServiceImpl implements MessageService {
     private final MessageReactionMapper messageReactionMapper;
     private final MessageMentionRepository messageMentionRepository;
     private final UserProfileRepository userProfileRepository;
+    private final NotificationService notificationService;
 
     @Override
     @Transactional
@@ -81,6 +87,7 @@ public class MessageServiceImpl implements MessageService {
                 .build();
         Message savedMessage = messageRepository.save(message);
         persistMentions(savedMessage, messageRequest.content(), messageRequest.mentions());
+        notifyMessageRecipients(savedMessage, user, null);
 
         return messageMapper.toMessageResponse(savedMessage);
     }
@@ -223,6 +230,7 @@ public class MessageServiceImpl implements MessageService {
                 .build();
         Message savedReply = messageRepository.save(reply);
         persistMentions(savedReply, messageRequest.content(), messageRequest.mentions());
+        notifyMessageRecipients(savedReply, user, message.getSender());
 
         return messageMapper.toMessageResponse(savedReply);
     }
@@ -230,6 +238,29 @@ public class MessageServiceImpl implements MessageService {
     private void persistMentions(Message message, String content, List<String> usernames) {
         if (usernames == null || usernames.isEmpty()) return;
         replaceMentions(message, content, usernames);
+    }
+
+    private void notifyMessageRecipients(Message message, User actor, User replyTarget) {
+        Map<UUID, User> recipients = new LinkedHashMap<>();
+        if (replyTarget != null) recipients.put(replyTarget.getId(), replyTarget);
+        message.getMentions().forEach(mention -> recipients.put(mention.getMentionedUser().getId(), mention.getMentionedUser()));
+        recipients.remove(actor.getId());
+
+        for (User recipient : recipients.values()) {
+            boolean isMention = message.getMentions().stream()
+                    .anyMatch(mention -> mention.getMentionedUser().getId().equals(recipient.getId()));
+            notificationService.createNotification(
+                    recipient,
+                    actor,
+                    isMention ? Type.MENTION : Type.MESSAGE,
+                    isMention ? actor.getName() + " mentioned you" : actor.getName() + " replied to your message",
+                    "New activity in #" + message.getChannel().getName(),
+                    NotificationReferenceType.MESSAGE,
+                    message.getId(),
+                    message.getChannel().getWorkspace(),
+                    message.getChannel()
+            );
+        }
     }
 
     private void replaceMentions(Message message, String content, List<String> usernames) {

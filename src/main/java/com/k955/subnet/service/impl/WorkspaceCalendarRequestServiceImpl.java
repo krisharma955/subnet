@@ -17,6 +17,8 @@ import com.k955.subnet.mapper.WorkspaceCalendarRequestMapper;
 import com.k955.subnet.repository.*;
 import com.k955.subnet.security.JwtAuthUtil;
 import com.k955.subnet.service.WorkspaceCalendarRequestService;
+import com.k955.subnet.service.NotificationService;
+import com.k955.subnet.enums.Notification.NotificationReferenceType;
 import com.k955.subnet.specification.CalendarEventRequestSpecification;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -39,6 +41,7 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
     private final WorkspaceCalendarRequestMapper workspaceCalendarRequestMapper;
     private final RolePolicy rolePolicy;
     private final CalendarEventRepository calendarEventRepository;
+    private final NotificationService notificationService;
 
     @Override
     @Transactional
@@ -87,6 +90,21 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
                 .allDay(eventSubmitRequest.allDay())
                 .build();
         CalendarEventRequest saved = calendarEventRequestRepository.save(calendarEventRequest);
+        workspaceMemberRepository.findAllByWorkspaceIdAndRoleIn(workspaceId, java.util.List.of(Role.OWNER, Role.ADMIN))
+                .stream()
+                .map(WorkspaceMember::getUser)
+                .filter(recipient -> !recipient.getId().equals(user.getId()))
+                .forEach(recipient -> notificationService.createNotification(
+                        recipient,
+                        user,
+                        com.k955.subnet.enums.Notification.Type.CALENDAR_REQUEST,
+                        "Calendar request submitted",
+                        user.getName() + " requested “" + saved.getTitle() + "” in " + workspace.getName() + ".",
+                        NotificationReferenceType.CALENDAR_EVENT_REQUEST,
+                        saved.getId(),
+                        workspace,
+                        null
+                ));
 
         return workspaceCalendarRequestMapper.toEventSubmitResponse(saved);
     }
@@ -240,6 +258,31 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
                 .build();
         calendarEventRepository.save(calendarEvent);
 
+        notificationService.createNotification(
+                saved.getRequestedBy(),
+                user,
+                com.k955.subnet.enums.Notification.Type.CALENDAR_REQUEST,
+                "Calendar request approved",
+                "Your request for “" + saved.getTitle() + "” was approved.",
+                NotificationReferenceType.CALENDAR_EVENT_REQUEST,
+                saved.getId(),
+                workspace,
+                null
+        );
+        if (assignedTo != null && !assignedTo.getId().equals(saved.getRequestedBy().getId())) {
+            notificationService.createNotification(
+                    assignedTo,
+                    user,
+                    com.k955.subnet.enums.Notification.Type.TASK_ASSIGNED,
+                    "You were assigned a task",
+                    "“" + saved.getTitle() + "” was added to the workspace calendar.",
+                    NotificationReferenceType.CALENDAR_EVENT,
+                    calendarEvent.getId(),
+                    workspace,
+                    null
+            );
+        }
+
         return workspaceCalendarRequestMapper.toEventSubmitResponse(saved);
     }
 
@@ -289,6 +332,17 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
         calendarEventRequest.setReviewedAt(Instant.now());
 
         calendarEventRequestRepository.save(calendarEventRequest);
+        notificationService.createNotification(
+                calendarEventRequest.getRequestedBy(),
+                user,
+                com.k955.subnet.enums.Notification.Type.CALENDAR_REQUEST,
+                "Calendar request rejected",
+                "Your request for “" + calendarEventRequest.getTitle() + "” was rejected.",
+                NotificationReferenceType.CALENDAR_EVENT_REQUEST,
+                calendarEventRequest.getId(),
+                calendarEventRequest.getWorkspace(),
+                null
+        );
     }
 
     @Override

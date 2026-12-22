@@ -18,6 +18,7 @@ import com.k955.subnet.repository.*;
 import com.k955.subnet.security.JwtAuthUtil;
 import com.k955.subnet.service.LiveKitService;
 import com.k955.subnet.service.MeetingService;
+import com.k955.subnet.service.MeetingReminderService;
 import com.k955.subnet.specification.MeetingSpecification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +52,7 @@ public class MeetingServiceImpl implements MeetingService {
     private final MeetingMapper meetingMapper;
     private final BoardMapper boardMapper;
     private final TransactionTemplate transactionTemplate;
+    private final MeetingReminderService meetingReminderService;
 
     @Override
     public MeetingResponse createInstantMeeting(UUID workspaceId, CreateInstantMeetingRequest request) {
@@ -145,6 +147,7 @@ public class MeetingServiceImpl implements MeetingService {
                 .build();
         Meeting savedMeeting = meetingRepository.save(meeting);
         createAndAttachDefaultBoard(workspace, currentUser, savedMeeting);
+        meetingReminderService.scheduleForMeeting(savedMeeting);
 
         return meetingMapper.toMeetingResponse(savedMeeting);
     }
@@ -271,6 +274,9 @@ public class MeetingServiceImpl implements MeetingService {
         }
 
         Meeting saved = meetingRepository.save(meeting);
+        if (request.scheduledAt() != null) {
+            meetingReminderService.scheduleForMeeting(saved);
+        }
         return meetingMapper.toMeetingResponse(saved);
     }
 
@@ -331,6 +337,7 @@ public class MeetingServiceImpl implements MeetingService {
 
         Meeting liveMeeting = meetingRepository.findByIdAndWorkspaceId(meetingId, workspaceId)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.MEETING_NOT_FOUND, "Meeting not found."));
+        meetingReminderService.cancelForMeeting(meetingId);
         return meetingMapper.toMeetingResponse(liveMeeting);
     }
 
@@ -479,6 +486,7 @@ public class MeetingServiceImpl implements MeetingService {
         }
 
         Meeting saved = meetingRepository.save(meeting);
+        meetingReminderService.cancelForMeeting(meetingId);
         return meetingMapper.toMeetingResponse(saved);
     }
 

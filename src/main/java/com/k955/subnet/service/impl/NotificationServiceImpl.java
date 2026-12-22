@@ -16,11 +16,13 @@ import com.k955.subnet.repository.NotificationRepository;
 import com.k955.subnet.repository.UserRepository;
 import com.k955.subnet.security.JwtAuthUtil;
 import com.k955.subnet.service.NotificationService;
+import com.k955.subnet.service.event.NotificationCreatedEvent;
 import com.k955.subnet.specification.NotificationSpecification;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -35,6 +37,7 @@ public class NotificationServiceImpl implements NotificationService {
     private final NotificationMapper notificationMapper;
     private final UserRepository userRepository;
     private final JwtAuthUtil jwtAuthUtil;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional(readOnly = true)
@@ -144,7 +147,11 @@ public class NotificationServiceImpl implements NotificationService {
                 .channel(channel)
                 .isRead(false)
                 .build();
-        notificationRepository.save(notification);
+        Notification saved = notificationRepository.save(notification);
+        eventPublisher.publishEvent(new NotificationCreatedEvent(
+                recipient.getEmail(),
+                notificationMapper.toNotificationResponse(saved)
+        ));
     }
 
 }

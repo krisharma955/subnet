@@ -21,6 +21,8 @@ import com.k955.subnet.repository.WorkspaceMemberRepository;
 import com.k955.subnet.repository.WorkspaceRepository;
 import com.k955.subnet.security.JwtAuthUtil;
 import com.k955.subnet.service.EmailService;
+import com.k955.subnet.service.NotificationService;
+import com.k955.subnet.enums.Notification.NotificationReferenceType;
 import com.k955.subnet.service.WorkspaceInvitationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,6 +45,7 @@ public class WorkspaceInvitationServiceImpl implements WorkspaceInvitationServic
     private final EmailService emailService;
     private final InvitationTokenUtil invitationTokenUtil;
     private final RolePolicy rolePolicy;
+    private final NotificationService notificationService;
 
     @Value("${app.frontend-url}")
     private String frontendUrl;
@@ -161,6 +164,17 @@ public class WorkspaceInvitationServiceImpl implements WorkspaceInvitationServic
         workspaceInvitation.setStatus(WorkspaceInvitationStatus.ACCEPTED);
         workspaceInvitation.setAcceptedAt(Instant.now());
         workspaceInvitationRepository.save(workspaceInvitation);
+        notificationService.createNotification(
+                workspaceInvitation.getInvitedBy(),
+                user,
+                com.k955.subnet.enums.Notification.Type.WORKSPACE_INVITATION,
+                "Workspace invitation accepted",
+                user.getName() + " joined " + workspace.getName() + ".",
+                NotificationReferenceType.WORKSPACE_INVITATION,
+                workspaceInvitation.getId(),
+                workspace,
+                null
+        );
     }
 
     @Override
