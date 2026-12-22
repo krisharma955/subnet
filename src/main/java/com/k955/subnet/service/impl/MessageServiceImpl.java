@@ -8,6 +8,7 @@ import com.k955.subnet.dtos.MessageReaction.MessageReactionResponse;
 import com.k955.subnet.entity.*;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ForbiddenException;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.mapper.MessageMapper;
 import com.k955.subnet.mapper.MessageReactionMapper;
@@ -75,7 +76,7 @@ public class MessageServiceImpl implements MessageService {
         UUID userId = user.getId();
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
-        if(!isChannelMember) throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Only Channel Members can send messages.");
+        if(!isChannelMember) throw new ForbiddenException(ErrorCode.MESSAGE_ACCESS_DENIED, "You do not have access to this channel.");
 
         Channel channel = channelRepository.findById(channelId)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -101,7 +102,7 @@ public class MessageServiceImpl implements MessageService {
         UUID userId = jwtAuthUtil.getCurrentUserId();
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
-        if(!isChannelMember) throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Only Channel Members can access messages.");
+        if(!isChannelMember) throw new ForbiddenException(ErrorCode.MESSAGE_ACCESS_DENIED, "You do not have access to this channel.");
 
         return messageRepository.findAllByChannelId(channelId, pageable)
                 .map(messageMapper::toMessageResponse);
@@ -114,11 +115,11 @@ public class MessageServiceImpl implements MessageService {
 
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        ErrorCode.BAD_REQUEST, "BAD REQUEST"
+                        ErrorCode.MESSAGE_NOT_FOUND, "Message not found."
                 ));
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(message.getChannel().getId(), userId);
-        if(!isChannelMember) throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Only Channel Members can access messages.");
+        if(!isChannelMember) throw new ForbiddenException(ErrorCode.MESSAGE_ACCESS_DENIED, "You do not have access to this channel.");
 
         return messageMapper.toMessageResponse(message);
     }
@@ -141,15 +142,15 @@ public class MessageServiceImpl implements MessageService {
 
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        ErrorCode.BAD_REQUEST, "BAD REQUEST"
+                        ErrorCode.MESSAGE_NOT_FOUND, "Message not found."
                 ));
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(message.getChannel().getId(), userId);
         if (expectedChannelId != null && !message.getChannel().getId().equals(expectedChannelId)) throw new ResourceNotFoundException(ErrorCode.MESSAGE_NOT_FOUND, "The message can't be loaded at the moment.");
-        if(!isChannelMember) throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Only Channel Members can access messages.");
+        if(!isChannelMember) throw new ForbiddenException(ErrorCode.MESSAGE_ACCESS_DENIED, "You do not have access to this channel.");
 
         if(!message.getSender().getId().equals(userId)) {
-            throw new BadRequestException(ErrorCode.INVALID_REQUEST, "Only the sender can edit their messages");
+            throw new ForbiddenException(ErrorCode.MESSAGE_EDIT_FORBIDDEN, "Only the message sender can edit this message.");
         }
 
         boolean contentChanged = updateMessageRequest.content() != null && !updateMessageRequest.content().isBlank();
@@ -187,15 +188,15 @@ public class MessageServiceImpl implements MessageService {
 
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        ErrorCode.BAD_REQUEST, "BAD REQUEST"
+                        ErrorCode.MESSAGE_NOT_FOUND, "Message not found."
                 ));
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(message.getChannel().getId(), userId);
         if (expectedChannelId != null && !message.getChannel().getId().equals(expectedChannelId)) throw new ResourceNotFoundException(ErrorCode.MESSAGE_NOT_FOUND, "The message can't be loaded at the moment.");
-        if(!isChannelMember) throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Only Channel Members can access messages.");
+        if(!isChannelMember) throw new ForbiddenException(ErrorCode.MESSAGE_ACCESS_DENIED, "You do not have access to this channel.");
 
         if(!message.getSender().getId().equals(userId)) {
-            throw new BadRequestException(ErrorCode.INVALID_REQUEST, "Only the sender can delete their messages");
+            throw new ForbiddenException(ErrorCode.MESSAGE_DELETE_FORBIDDEN, "Only the message sender can delete this message.");
         }
 
         UUID channelId = message.getChannel().getId();
@@ -239,7 +240,7 @@ public class MessageServiceImpl implements MessageService {
         boolean isChannelMember = channelMemberRepository
                 .existsByChannelIdAndUserId(message.getChannel().getId(), userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only Channel Members can access the chat");
+            throw new ForbiddenException(ErrorCode.MESSAGE_ACCESS_DENIED, "You do not have access to this channel.");
         }
 
         Channel channel = channelRepository.findById(message.getChannel().getId())
@@ -249,7 +250,7 @@ public class MessageServiceImpl implements MessageService {
 
         if (message.getParentMessage() != null) {
             throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Replies to replies are not allowed"
+                    ErrorCode.INVALID_PARAMETER, "Replies can only be added to a top-level message."
             );
         }
 
@@ -301,19 +302,19 @@ public class MessageServiceImpl implements MessageService {
 
         for (String requestedUsername : usernames) {
             if (requestedUsername == null || requestedUsername.isBlank()) {
-                throw new BadRequestException(ErrorCode.BAD_REQUEST, "Mention usernames cannot be blank.");
+                throw new BadRequestException(ErrorCode.INVALID_PARAMETER, "Mention usernames cannot be blank.");
             }
 
             String username = requestedUsername.trim();
             if (!containsMention(content, username)) {
-                throw new BadRequestException(ErrorCode.BAD_REQUEST, "Mention username must appear in message content.");
+                throw new BadRequestException(ErrorCode.INVALID_PARAMETER, "Each mentioned username must appear in the message content.");
             }
 
             User mentionedUser = userProfileRepository.findByUsernameIgnoreCase(username)
                     .map(UserProfile::getUser)
-                    .orElseThrow(() -> new BadRequestException(ErrorCode.BAD_REQUEST, "Mentioned user was not found."));
+                    .orElseThrow(() -> new BadRequestException(ErrorCode.INVALID_PARAMETER, "One or more mentioned users could not be found."));
             if (!channelMemberRepository.existsByChannelIdAndUserId(message.getChannel().getId(), mentionedUser.getId())) {
-                throw new BadRequestException(ErrorCode.BAD_REQUEST, "Mentioned user must belong to this channel.");
+                throw new BadRequestException(ErrorCode.INVALID_PARAMETER, "Mentioned users must belong to this channel.");
             }
             if (retainedUserIds.add(mentionedUser.getId())) {
                 mentions.add(MessageMention.builder().message(message).mentionedUser(mentionedUser).build());
@@ -344,7 +345,7 @@ public class MessageServiceImpl implements MessageService {
         boolean isChannelMember = channelMemberRepository
                 .existsByChannelIdAndUserId(message.getChannel().getId(), userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only Channel Members can access the chat");
+            throw new ForbiddenException(ErrorCode.MESSAGE_ACCESS_DENIED, "You do not have access to this channel.");
         }
 
         return messageRepository.findAllByParentMessageId(messageId, pageable)
@@ -376,7 +377,7 @@ public class MessageServiceImpl implements MessageService {
                 .existsByChannelIdAndUserId(message.getChannel().getId(), userId);
         if (expectedChannelId != null && !message.getChannel().getId().equals(expectedChannelId)) throw new ResourceNotFoundException(ErrorCode.MESSAGE_NOT_FOUND, "The message can't be loaded at the moment.");
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.FORBIDDEN, "Only Channel Members can access the chat");
+            throw new ForbiddenException(ErrorCode.MESSAGE_ACCESS_DENIED, "You do not have access to this message.");
         }
 
         boolean exists = messageReactionRepository.existsByMessageIdAndUserId(messageId, userId);
@@ -437,7 +438,7 @@ public class MessageServiceImpl implements MessageService {
                 .existsByChannelIdAndUserId(message.getChannel().getId(), userId);
         if (expectedChannelId != null && !message.getChannel().getId().equals(expectedChannelId)) throw new ResourceNotFoundException(ErrorCode.MESSAGE_NOT_FOUND, "The message can't be loaded at the moment.");
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.FORBIDDEN, "Only Channel Members can access the chat");
+            throw new ForbiddenException(ErrorCode.MESSAGE_ACCESS_DENIED, "You do not have access to this message.");
         }
 
         MessageReaction messageReaction = messageReactionRepository.findByMessageIdAndUserId(messageId, userId)
@@ -463,7 +464,7 @@ public class MessageServiceImpl implements MessageService {
         boolean isChannelMember = channelMemberRepository
                 .existsByChannelIdAndUserId(message.getChannel().getId(), userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.FORBIDDEN, "Only Channel Members can access the chat");
+            throw new ForbiddenException(ErrorCode.MESSAGE_ACCESS_DENIED, "You do not have access to this message.");
         }
 
         return messageReactionMapper.toListOfMessageReactionResponse(
@@ -481,18 +482,18 @@ public class MessageServiceImpl implements MessageService {
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.FORBIDDEN, "Only Channel Members can access the chat");
+            throw new ForbiddenException(ErrorCode.MESSAGE_ACCESS_DENIED, "You do not have access to this message.");
         }
 
         if (content == null || content.isBlank()) {
             throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Search query cannot be empty."
+                    ErrorCode.INVALID_PARAMETER, "Search query cannot be empty."
             );
         }
 
         if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
             throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Start date cannot be after end date."
+                    ErrorCode.INVALID_PARAMETER, "Start date must be earlier than or equal to end date."
             );
         }
 

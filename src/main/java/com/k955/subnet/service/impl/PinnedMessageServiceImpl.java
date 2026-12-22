@@ -7,6 +7,8 @@ import com.k955.subnet.entity.*;
 import com.k955.subnet.enums.ChannelMember.Role;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ForbiddenException;
+import com.k955.subnet.exception.ConflictException;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.mapper.PinnedMessageMapper;
 import com.k955.subnet.repository.*;
@@ -57,12 +59,12 @@ public class PinnedMessageServiceImpl implements PinnedMessageService {
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel.");
         }
 
         boolean alreadyPinned = pinnedMessageRepository.existsByChannelIdAndMessageId(channelId, messageId);
         if(alreadyPinned) {
-            throw new BadRequestException(ErrorCode.ALREADY_PINNED, "This message is already pinned.");
+            throw new ConflictException(ErrorCode.ALREADY_PINNED, "This message is already pinned.");
         }
 
         ChannelMember channelMember = channelMemberRepository.findByChannelIdAndUserId(channelId, userId)
@@ -72,7 +74,7 @@ public class PinnedMessageServiceImpl implements PinnedMessageService {
 
         Role role = channelMember.getRole();
         if(!rolePolicy.canPinMessage(role)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only ADMINS/MODERATORS are allowed to Pin Messages");
+            throw new ForbiddenException(ErrorCode.CHANNEL_ROLE_REQUIRED, "Only channel admins and moderators can pin messages.");
         }
 
         Channel channel = channelRepository.findById(channelId)
@@ -86,8 +88,7 @@ public class PinnedMessageServiceImpl implements PinnedMessageService {
                 ));
 
         if(!message.getChannel().getId().equals(channelId)) {
-            throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "The message does not belong to this channel.");
+            throw new ResourceNotFoundException(ErrorCode.MESSAGE_NOT_FOUND, "Message not found.");
         }
 
         PinnedMessage pinnedMessage = PinnedMessage.builder()
@@ -119,8 +120,8 @@ public class PinnedMessageServiceImpl implements PinnedMessageService {
     private void unpinMessage(UUID channelId, UUID messageId, UUID userId) {
 
         ChannelMember channelMember = channelMemberRepository.findByChannelIdAndUserId(channelId, userId)
-                .orElseThrow(() -> new BadRequestException(
-                        ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found."
+                .orElseThrow(() -> new ForbiddenException(
+                        ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel."
                 ));
 
         PinnedMessage pinnedMessage = pinnedMessageRepository.findByChannelIdAndMessageId(channelId, messageId)
@@ -129,13 +130,13 @@ public class PinnedMessageServiceImpl implements PinnedMessageService {
                 ));
 
         if (!pinnedMessage.getChannel().getId().equals(channelId) || !pinnedMessage.getMessage().getChannel().getId().equals(channelId)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The pinned message does not belong to this channel.");
+            throw new ResourceNotFoundException(ErrorCode.PINNED_MESSAGE_NOT_FOUND, "Pinned message not found.");
         }
 
         boolean isPinner = pinnedMessage.getPinnedBy().getId().equals(userId);
         boolean canModeratePins = rolePolicy.canPinMessage(channelMember.getRole());
         if(!isPinner && !canModeratePins) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "You are not authorized to unpin this message.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_ROLE_REQUIRED, "Only the user who pinned this message or a channel admin/moderator can unpin it.");
         }
 
         pinnedMessageRepository.delete(pinnedMessage);
@@ -149,7 +150,7 @@ public class PinnedMessageServiceImpl implements PinnedMessageService {
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel.");
         }
 
         return pinnedMessageRepository.findByChannelId(channelId, pageable)
@@ -163,7 +164,7 @@ public class PinnedMessageServiceImpl implements PinnedMessageService {
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel.");
         }
 
         PinnedMessage pinnedMessage = pinnedMessageRepository.findByChannelIdAndMessageId(channelId, messageId)

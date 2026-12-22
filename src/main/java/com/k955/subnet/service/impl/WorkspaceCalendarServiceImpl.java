@@ -12,6 +12,7 @@ import com.k955.subnet.enums.WorkspaceMember.Role;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
 import com.k955.subnet.exception.ForbiddenException;
+import com.k955.subnet.exception.ForbiddenException;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.mapper.WorkspaceCalendarMapper;
 import com.k955.subnet.repository.CalendarEventRepository;
@@ -52,7 +53,7 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
 
         boolean isWorkspaceMember = workspaceMemberRepository.existsByWorkspaceIdAndUserId(workspaceId, userId);
         if(!isWorkspaceMember) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Your Membership related to this Workspace was not found.");
+            throw new ForbiddenException(ErrorCode.WORKSPACE_ROLE_REQUIRED, "You must be a workspace member to view this calendar.");
         }
 
         return calendarEventRepository
@@ -67,7 +68,7 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
 
         boolean isWorkspaceMember = workspaceMemberRepository.existsByWorkspaceIdAndUserId(workspaceId, userId);
         if(!isWorkspaceMember) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Your Membership related to this Workspace was not found.");
+            throw new ForbiddenException(ErrorCode.WORKSPACE_ROLE_REQUIRED, "You must be a workspace member to view this calendar event.");
         }
 
         CalendarEvent calendarEvent = calendarEventRepository.findById(eventId)
@@ -109,7 +110,7 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
         }
 
         if(!rolePolicy.canCreateWorkspaceEvent(role)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only ADMINS/OWNERS are allowed to Create Workspace Events");
+            throw new ForbiddenException(ErrorCode.WORKSPACE_ROLE_REQUIRED, "Only workspace owners and admins can create calendar events directly.");
         }
 
         Workspace workspace = workspaceRepository.findById(workspaceId)
@@ -119,7 +120,7 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
 
         if (workspaceEventRequest.type() != Type.TASK && workspaceEventRequest.assignedToId() != null) {
             throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Only tasks can have an assignee"
+                    ErrorCode.ASSIGNMENT_NOT_ALLOWED, "Only workspace tasks can have an assignee."
             );
         }
 
@@ -164,7 +165,7 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
 
         boolean isWorkspaceMember = workspaceMemberRepository.existsByWorkspaceIdAndUserId(workspaceId, userId);
         if(!isWorkspaceMember) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Your Membership related to this Workspace was not found.");
+            throw new ForbiddenException(ErrorCode.WORKSPACE_ROLE_REQUIRED, "You must be a workspace member to update this calendar event.");
         }
 
         CalendarEvent calendarEvent = calendarEventRepository.findById(eventId)
@@ -179,7 +180,7 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
         }
 
         if(!calendarEvent.getCreatedBy().getId().equals(userId)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "You are not allowed to edit this event");
+            throw new ForbiddenException(ErrorCode.WORKSPACE_ROLE_REQUIRED, "You are not allowed to edit this event.");
         }
 
         if(updateWorkspaceEventRequest.title() != null && !updateWorkspaceEventRequest.title().isBlank()) {
@@ -195,7 +196,7 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
         if (updateWorkspaceEventRequest.type() != null) {
             if (updateWorkspaceEventRequest.type() != Type.TASK && calendarEvent.getAssignedTo() != null) {
                 throw new BadRequestException(
-                        ErrorCode.BAD_REQUEST, "Remove the assignee before changing the event type"
+                        ErrorCode.ASSIGNMENT_NOT_ALLOWED, "Remove the assignee before changing this event to a non-task."
                 );
             }
             calendarEvent.setType(updateWorkspaceEventRequest.type());
@@ -249,7 +250,7 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
         }
 
         if (!calendarEvent.getCreatedBy().getId().equals(userId) && role != Role.OWNER && role != Role.ADMIN) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "You are not allowed to delete this event");
+            throw new ForbiddenException(ErrorCode.WORKSPACE_ROLE_REQUIRED, "You are not allowed to delete this event.");
         }
 
         calendarEventRepository.delete(calendarEvent);
@@ -267,8 +268,8 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
                 ));
 
         if (!rolePolicy.canCreateWorkspaceEvent(workspaceMember.getRole())) {
-            throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Only owners and admins can assign workspace tasks"
+            throw new ForbiddenException(
+                    ErrorCode.WORKSPACE_ROLE_REQUIRED, "Only workspace owners and admins can assign workspace tasks."
             );
         }
 
@@ -286,7 +287,7 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
 
         if (calendarEvent.getType() != Type.TASK) {
             throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Only tasks can have an assignee"
+                    ErrorCode.ASSIGNMENT_NOT_ALLOWED, "Only workspace tasks can have an assignee."
             );
         }
 
@@ -342,8 +343,8 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
                 ));
 
         if (!rolePolicy.canCreateWorkspaceEvent(workspaceMember.getRole())) {
-            throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Only owners and admins can assign workspace tasks"
+            throw new ForbiddenException(
+                    ErrorCode.WORKSPACE_ROLE_REQUIRED, "Only workspace owners and admins can assign workspace tasks."
             );
         }
 
@@ -361,7 +362,7 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
 
         if (calendarEvent.getType() != Type.TASK) {
             throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Only tasks can have an assignee"
+                    ErrorCode.ASSIGNMENT_NOT_ALLOWED, "Only workspace tasks can have an assignee."
             );
         }
 
@@ -393,7 +394,7 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
     private void validateEventTime(Instant startAt, Instant endAt) {
         if (startAt == null || endAt == null || !endAt.isAfter(startAt)) {
             throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Event end time must be after start time"
+                    ErrorCode.INVALID_EVENT_TIME_RANGE, "Event end time must be after start time."
             );
         }
     }
@@ -405,7 +406,7 @@ public class WorkspaceCalendarServiceImpl implements WorkspaceCalendarService {
                 .findByWorkspaceIdAndUserId(workspaceId, assignedToId)
                 .map(WorkspaceMember::getUser)
                 .orElseThrow(() -> new BadRequestException(
-                        ErrorCode.BAD_REQUEST, "Selected assignee is not a member of this workspace"
+                        ErrorCode.WORKSPACE_MEMBER_NOT_FOUND, "The selected assignee must belong to this workspace."
                 ));
     }
 

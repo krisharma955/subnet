@@ -8,6 +8,7 @@ import com.k955.subnet.enums.UserProfile.AvatarType;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
 import com.k955.subnet.exception.ResourceNotFoundException;
+import com.k955.subnet.exception.PayloadTooLargeException;
 import com.k955.subnet.mapper.UserProfileMapper;
 import com.k955.subnet.repository.UserProfileRepository;
 import com.k955.subnet.security.JwtAuthUtil;
@@ -230,13 +231,13 @@ public class UserProfileServiceImpl implements UserProfileService {
 
         if (file == null || file.isEmpty()) {
             throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Image file cannot be empty"
+                    ErrorCode.EMPTY_FILE, "Choose an image file before uploading."
             );
         }
 
         if (file.getSize() > maxSize) {
-            throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Image size exceeds the maximum allowed limit"
+            throw new PayloadTooLargeException(
+                    ErrorCode.PAYLOAD_TOO_LARGE, "The image exceeds the maximum allowed file size."
             );
         }
 
@@ -245,7 +246,7 @@ public class UserProfileServiceImpl implements UserProfileService {
         if (contentType == null || !ALLOWED_IMAGE_TYPES.contains(contentType.toLowerCase())) {
 
             throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Only JPEG, PNG and WebP images are allowed"
+                    ErrorCode.INVALID_PARAMETER, "Upload a JPEG, PNG, or WebP image."
             );
         }
     }

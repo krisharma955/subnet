@@ -79,7 +79,7 @@ public class WorkspaceMemberServiceImpl implements WorkspaceMemberService {
 
         if(!rolePolicy.canRemoveMember(currentUserMembership.getRole(), workspaceMember.getRole())) {
             throw new ForbiddenException(
-                    ErrorCode.FORBIDDEN,
+                    ErrorCode.WORKSPACE_ROLE_REQUIRED,
                     "You are not allowed to remove workspace members with this role"
             );
         }

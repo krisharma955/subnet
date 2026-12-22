@@ -46,7 +46,7 @@ public class MessageController {
 
     @PatchMapping("/channels/messages/{messageId}")
     public ResponseEntity<MessageResponse> updateMessageById(
-            @PathVariable UUID messageId, @RequestBody UpdateMessageRequest updateMessageRequest
+            @PathVariable UUID messageId, @Valid @RequestBody UpdateMessageRequest updateMessageRequest
     ) {
         return ResponseEntity.ok(messageService.updateMessageById(messageId, updateMessageRequest));
     }

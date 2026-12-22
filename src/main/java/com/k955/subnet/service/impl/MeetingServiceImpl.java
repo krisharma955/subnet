@@ -108,7 +108,7 @@ public class MeetingServiceImpl implements MeetingService {
         requireMeetingManagementPermission(membership);
 
         if (!request.scheduledAt().isAfter(Instant.now())) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "scheduledAt must be in the future.");
+            throw new BadRequestException(ErrorCode.INVALID_PARAMETER, "Choose a meeting start time in the future.");
         }
 
         Workspace workspace = workspaceRepository.findById(workspaceId)
@@ -249,7 +249,7 @@ public class MeetingServiceImpl implements MeetingService {
         }
         if (request.scheduledAt() != null) {
             if (!request.scheduledAt().isAfter(Instant.now())) {
-                throw new BadRequestException(ErrorCode.BAD_REQUEST, "scheduledAt must be in the future.");
+                throw new BadRequestException(ErrorCode.INVALID_PARAMETER, "Choose a meeting start time in the future.");
             }
             meeting.setScheduledAt(request.scheduledAt());
         }

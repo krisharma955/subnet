@@ -39,7 +39,7 @@ public class ChannelController {
 
     @PatchMapping("/channels/{channelId}")
     public ResponseEntity<ChannelResponse> updateChannel(
-            @PathVariable UUID channelId, @RequestBody UpdateChannelRequest updateChannelRequest
+            @PathVariable UUID channelId, @Valid @RequestBody UpdateChannelRequest updateChannelRequest
     ) {
         return ResponseEntity.ok(channelService.updateChannel(channelId, updateChannelRequest));
     }

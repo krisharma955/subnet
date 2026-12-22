@@ -11,6 +11,8 @@ import com.k955.subnet.enums.Calendar.Type;
 import com.k955.subnet.enums.WorkspaceMember.Role;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ForbiddenException;
+import com.k955.subnet.exception.ConflictException;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.mapper.WorkspaceCalendarRequestMapper;
 import com.k955.subnet.repository.*;
@@ -48,11 +50,11 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
         UUID userId = jwtAuthUtil.getCurrentUserId();
 
         WorkspaceMember workspaceMember = workspaceMemberRepository.findByWorkspaceIdAndUserId(workspaceId, userId)
-                .orElseThrow(() -> new BadRequestException(ErrorCode.BAD_REQUEST, "Your Membership related to this Workspace was not found."));
+                .orElseThrow(() -> new ForbiddenException(ErrorCode.WORKSPACE_ROLE_REQUIRED, "You must be a workspace member to submit a calendar request."));
 
         if (eventSubmitRequest.type() != Type.TASK && eventSubmitRequest.assignedToId() != null) {
             throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Only tasks can have an assignee"
+                    ErrorCode.ASSIGNMENT_NOT_ALLOWED, "Only workspace task requests can have an assignee."
             );
         }
 
@@ -108,7 +110,7 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
 
         boolean isWorkspaceMember = workspaceMemberRepository.existsByWorkspaceIdAndUserId(workspaceId, userId);
         if(!isWorkspaceMember) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Your Membership related to this Workspace was not found.");
+            throw new ForbiddenException(ErrorCode.WORKSPACE_ROLE_REQUIRED, "You must be a workspace member to view requests.");
         }
 
         return calendarEventRequestRepository
@@ -130,8 +132,8 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
         Role role = workspaceMember.getRole();
 
         if(!rolePolicy.canEditEventStatus(role)) {
-            throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Only Owners/Admins can view submitted requests."
+            throw new ForbiddenException(
+                    ErrorCode.WORKSPACE_ROLE_REQUIRED, "Only workspace owners and admins can review calendar requests."
             );
         }
 
@@ -212,14 +214,14 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
         }
 
         if(!rolePolicy.canEditEventStatus(role)) {
-            throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Only Owners/Admins can approve requests."
+            throw new ForbiddenException(
+                    ErrorCode.WORKSPACE_ROLE_REQUIRED, "Only workspace owners and admins can approve calendar requests."
             );
         }
 
         if (calendarEventRequest.getRequestStatus() != RequestStatus.PENDING) {
-            throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Only pending requests can be approved"
+            throw new ConflictException(
+                    ErrorCode.REQUEST_NOT_PENDING, "Only pending requests can be approved."
             );
         }
 
@@ -302,8 +304,8 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
                 ));
 
         if(!rolePolicy.canEditEventStatus(role)) {
-            throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Only Owners/Admins can reject requests."
+            throw new ForbiddenException(
+                    ErrorCode.WORKSPACE_ROLE_REQUIRED, "Only workspace owners and admins can reject calendar requests."
             );
         }
 
@@ -314,8 +316,8 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
         }
 
         if (calendarEventRequest.getRequestStatus() != RequestStatus.PENDING) {
-            throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Only pending requests can be rejected"
+            throw new ConflictException(
+                    ErrorCode.REQUEST_NOT_PENDING, "Only pending requests can be rejected."
             );
         }
 
@@ -344,7 +346,7 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
 
         boolean isWorkspaceMember = workspaceMemberRepository.existsByWorkspaceIdAndUserId(workspaceId, userId);
         if(!isWorkspaceMember) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Your Membership related to this Workspace was not found.");
+            throw new ForbiddenException(ErrorCode.WORKSPACE_ROLE_REQUIRED, "You must be a workspace member to cancel this request.");
         }
 
         CalendarEventRequest calendarEventRequest = calendarEventRequestRepository.findById(requestId)
@@ -365,8 +367,8 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
         }
 
         if (calendarEventRequest.getRequestStatus() != RequestStatus.PENDING) {
-            throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Only pending requests can be cancelled"
+            throw new ConflictException(
+                    ErrorCode.REQUEST_NOT_PENDING, "Only pending requests can be cancelled."
             );
         }
 
@@ -379,7 +381,7 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
     private void validateEventTime(Instant startAt, Instant endAt) {
         if (startAt == null || endAt == null || !endAt.isAfter(startAt)) {
             throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Event end time must be after start time"
+                    ErrorCode.INVALID_EVENT_TIME_RANGE, "Event end time must be after start time."
             );
         }
     }
@@ -391,7 +393,7 @@ public class WorkspaceCalendarRequestServiceImpl implements WorkspaceCalendarReq
                 .findByWorkspaceIdAndUserId(workspaceId, assignedToId)
                 .map(WorkspaceMember::getUser)
                 .orElseThrow(() -> new BadRequestException(
-                        ErrorCode.BAD_REQUEST, "Selected assignee is not a member of this workspace"
+                    ErrorCode.INVALID_PARAMETER, "The selected assignee must belong to this workspace."
                 ));
     }
 

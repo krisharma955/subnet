@@ -1,11 +1,16 @@
 package com.k955.subnet.service.impl;
 
 import com.k955.subnet.service.S3StorageService;
+import com.k955.subnet.exception.BadRequestException;
+import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ExternalServiceException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.HttpStatus;
+import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -31,7 +36,7 @@ public class S3StorageServiceImpl implements S3StorageService {
     @Override
     public String uploadFile(MultipartFile file, String directory) {
         if(file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("File cannot be empty");
+            throw new BadRequestException(ErrorCode.EMPTY_FILE, "Choose a file before uploading.");
         }
 
         String extension = getFileExtension(file.getOriginalFilename());
@@ -60,9 +65,10 @@ public class S3StorageServiceImpl implements S3StorageService {
 
             return objectKey;
 
-        } catch (IOException | S3Exception e) {
+        } catch (IOException | SdkException e) {
             log.error("Failed to upload file to R2: {}", objectKey, e);
-            throw new RuntimeException("Failed to upload file", e);
+            throw new ExternalServiceException(ErrorCode.STORAGE_UPSTREAM_ERROR, HttpStatus.BAD_GATEWAY,
+                    "File storage is temporarily unavailable. Try again later.", e);
         }
     }
 
@@ -78,9 +84,10 @@ public class S3StorageServiceImpl implements S3StorageService {
 
             log.info("File deleted successfully: {}", objectKey);
 
-        } catch (S3Exception e) {
+        } catch (SdkException e) {
             log.error("Failed to delete file from R2: {}", objectKey, e);
-            throw new RuntimeException("Failed to delete file", e);
+            throw new ExternalServiceException(ErrorCode.STORAGE_UPSTREAM_ERROR, HttpStatus.BAD_GATEWAY,
+                    "File storage is temporarily unavailable. Try again later.", e);
         }
     }
 
@@ -102,9 +109,10 @@ public class S3StorageServiceImpl implements S3StorageService {
                     .url()
                     .toString();
 
-        } catch (S3Exception e) {
+        } catch (SdkException e) {
             log.error("Failed to generate download URL: {}", objectKey, e);
-            throw new RuntimeException("Failed to generate download URL", e);
+            throw new ExternalServiceException(ErrorCode.STORAGE_UPSTREAM_ERROR, HttpStatus.BAD_GATEWAY,
+                    "File storage is temporarily unavailable. Try again later.", e);
         }
     }
 
@@ -117,9 +125,10 @@ public class S3StorageServiceImpl implements S3StorageService {
 
             return s3Client.getObject(request);
 
-        } catch (S3Exception e) {
+        } catch (SdkException e) {
             log.error("Failed to download file from R2: {}", objectKey, e);
-            throw new RuntimeException("Failed to download file", e);
+            throw new ExternalServiceException(ErrorCode.STORAGE_UPSTREAM_ERROR, HttpStatus.BAD_GATEWAY,
+                    "File storage is temporarily unavailable. Try again later.", e);
         }
     }
 

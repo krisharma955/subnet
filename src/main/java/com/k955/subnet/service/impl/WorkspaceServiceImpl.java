@@ -9,6 +9,7 @@ import com.k955.subnet.entity.WorkspaceMember;
 import com.k955.subnet.enums.WorkspaceMember.Role;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ForbiddenException;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.mapper.WorkspaceMapper;
 import com.k955.subnet.repository.UserRepository;
@@ -99,7 +100,7 @@ public class WorkspaceServiceImpl implements WorkspaceService {
 
         Role role = workspaceMember.getRole();
         if(!role.equals(Role.OWNER)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only Owners are allowed to update Workspace Details.");
+            throw new ForbiddenException(ErrorCode.WORKSPACE_ROLE_REQUIRED, "Only workspace owners can update workspace details.");
         }
 
         Workspace workspace = workspaceRepository.findById(workspaceId)
@@ -131,7 +132,7 @@ public class WorkspaceServiceImpl implements WorkspaceService {
 
         Role role = workspaceMember.getRole();
         if(!role.equals(Role.OWNER)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only Owners can delete the Workspace.");
+            throw new ForbiddenException(ErrorCode.WORKSPACE_ROLE_REQUIRED, "Only workspace owners can delete this workspace.");
         }
 
         Workspace workspace = workspaceRepository.findById(workspaceId)

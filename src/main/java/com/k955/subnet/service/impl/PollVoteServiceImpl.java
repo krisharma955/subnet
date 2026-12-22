@@ -9,6 +9,8 @@ import com.k955.subnet.entity.User;
 import com.k955.subnet.enums.Poll.Status;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ForbiddenException;
+import com.k955.subnet.exception.ConflictException;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.mapper.PollVoteMapper;
 import com.k955.subnet.repository.*;
@@ -45,7 +47,7 @@ public class PollVoteServiceImpl implements PollVoteService {
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel.");
         }
 
         Poll poll = pollRepository.findById(pollId)
@@ -54,26 +56,26 @@ public class PollVoteServiceImpl implements PollVoteService {
                 ));
 
         if (poll.getStatus() != Status.ACTIVE) {
-            throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "This poll is already closed."
+            throw new ConflictException(
+                    ErrorCode.POLL_CLOSED, "This poll is closed and no longer accepts votes."
             );
         }
 
         if (!Instant.now().isBefore(poll.getExpiresAt())) {
-            throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "This poll has expired."
+            throw new ConflictException(
+                    ErrorCode.POLL_EXPIRED, "This poll has expired and no longer accepts votes."
             );
         }
 
         if (!poll.getMultipleChoice() && pollVoteRequest.optionIds().size() != 1) {
             throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "You can select only one option for this poll."
+                    ErrorCode.POLL_VOTE_INVALID, "Select exactly one option for this poll."
             );
         }
 
         if (new HashSet<>(pollVoteRequest.optionIds()).size() != pollVoteRequest.optionIds().size()) {
             throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Duplicate poll options are not allowed."
+                    ErrorCode.POLL_VOTE_INVALID, "Select each poll option only once."
             );
         }
 
@@ -83,7 +85,7 @@ public class PollVoteServiceImpl implements PollVoteService {
                 ));
 
         if(!poll.getChannel().getId().equals(channelId)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The Poll doesn't belong to this Channel.");
+            throw new ResourceNotFoundException(ErrorCode.POLL_NOT_FOUND, "Poll not found.");
         }
 
         List<PollOption> options = new ArrayList<>();
@@ -91,7 +93,7 @@ public class PollVoteServiceImpl implements PollVoteService {
         for(UUID optionId : pollVoteRequest.optionIds()) {
             PollOption pollOption = pollOptionRepository.findByIdAndPollId(optionId, pollId)
                     .orElseThrow(() -> new BadRequestException(
-                            ErrorCode.BAD_REQUEST, "The selected option does not belong to this poll."
+                            ErrorCode.POLL_VOTE_INVALID, "One or more selected options are not part of this poll."
                     ));
             options.add(pollOption);
         }
@@ -119,7 +121,7 @@ public class PollVoteServiceImpl implements PollVoteService {
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel.");
         }
 
         Poll poll = pollRepository.findById(pollId)
@@ -128,17 +130,17 @@ public class PollVoteServiceImpl implements PollVoteService {
                 ));
 
         if (poll.getStatus() != Status.ACTIVE) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "This poll is already closed."
+            throw new ConflictException(ErrorCode.POLL_CLOSED, "This poll is closed and no longer accepts vote changes."
             );
         }
 
         if (!Instant.now().isBefore(poll.getExpiresAt())) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "This poll has expired."
+            throw new ConflictException(ErrorCode.POLL_EXPIRED, "This poll has expired and no longer accepts vote changes."
             );
         }
 
         if(!poll.getChannel().getId().equals(channelId)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The Poll doesn't belong to this Channel.");
+            throw new ResourceNotFoundException(ErrorCode.POLL_NOT_FOUND, "Poll not found.");
         }
 
         List<PollVote> votes = pollVoteRepository.findAllByUserIdAndPollOptionPollId(userId, pollId);
@@ -158,7 +160,7 @@ public class PollVoteServiceImpl implements PollVoteService {
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel.");
         }
 
         Poll poll = pollRepository.findById(pollId)
@@ -167,9 +169,7 @@ public class PollVoteServiceImpl implements PollVoteService {
                 ));
 
         if (!poll.getChannel().getId().equals(channelId)) {
-            throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "The Poll doesn't belong to this Channel."
-            );
+            throw new ResourceNotFoundException(ErrorCode.POLL_NOT_FOUND, "Poll not found.");
         }
 
         List<PollVote> votes = pollVoteRepository.findAllByUserIdAndPollOptionPollId(userId, pollId);

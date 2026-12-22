@@ -44,7 +44,7 @@ public class WorkspaceController {
 
     @PatchMapping("/{workspaceId}")
     public ResponseEntity<WorkspaceResponse> updateWorkspaceById(
-            @PathVariable UUID workspaceId, @RequestBody WorkspaceUpdateRequest workspaceUpdateRequest
+            @PathVariable UUID workspaceId, @Valid @RequestBody WorkspaceUpdateRequest workspaceUpdateRequest
     ) {
         return ResponseEntity.ok(workspaceService.updateWorkspaceById(workspaceId, workspaceUpdateRequest));
     }

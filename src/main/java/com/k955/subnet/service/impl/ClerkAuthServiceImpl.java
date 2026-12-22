@@ -91,7 +91,7 @@ public class ClerkAuthServiceImpl implements ClerkAuthService {
 
     private void ensureActive(User user) {
         if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new ForbiddenException(ErrorCode.FORBIDDEN, "This account is not active.");
+            throw new ForbiddenException(ErrorCode.ACCESS_DENIED, "This account is not active.");
         }
     }
 

@@ -7,6 +7,7 @@ import com.k955.subnet.entity.MessageAttachment;
 import com.k955.subnet.entity.User;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ForbiddenException;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.mapper.MessageAttachmentMapper;
 import com.k955.subnet.repository.ChannelMemberRepository;
@@ -61,15 +62,15 @@ public class MessageAttachmentServiceImpl implements MessageAttachmentService {
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(message.getChannel().getId(), userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel.");
         }
 
         if(!message.getSender().getId().equals(userId)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "You can only add attachments to your messages");
+            throw new ForbiddenException(ErrorCode.ACCESS_DENIED, "You can only add attachments to your own messages.");
         }
 
         if (files == null || files.isEmpty()) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Please provide at least one attachment.");
+            throw new BadRequestException(ErrorCode.INVALID_REQUEST_BODY, "Choose at least one file to upload.");
         }
 
         List<MessageAttachment> messageAttachmentList = new ArrayList<>();
@@ -134,7 +135,7 @@ public class MessageAttachmentServiceImpl implements MessageAttachmentService {
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(message.getChannel().getId(), userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel.");
         }
 
         return messageAttachmentRepository.findAllByMessageId(messageId)
@@ -156,7 +157,7 @@ public class MessageAttachmentServiceImpl implements MessageAttachmentService {
         boolean isChannelMember = channelMemberRepository
                 .existsByChannelIdAndUserId(messageAttachment.getMessage().getChannel().getId(), userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel.");
         }
 
         return messageAttachmentMapper.toMessageAttachmentResponse(messageAttachment);
@@ -177,8 +178,8 @@ public class MessageAttachmentServiceImpl implements MessageAttachmentService {
                 .existsByChannelIdAndUserId(messageAttachment.getMessage().getChannel().getId(), userId);
 
         if (!isChannelMember) {
-            throw new BadRequestException(
-                    ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found."
+            throw new ForbiddenException(
+                    ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel."
             );
         }
 
@@ -221,12 +222,12 @@ public class MessageAttachmentServiceImpl implements MessageAttachmentService {
         boolean isChannelMember = channelMemberRepository
                 .existsByChannelIdAndUserId(messageAttachment.getMessage().getChannel().getId(), userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel.");
         }
 
         if (!messageAttachment.getUploadedBy().getId().equals(userId)) {
-            throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "You are not allowed to delete this attachment."
+            throw new ForbiddenException(
+                    ErrorCode.ACCESS_DENIED, "Only the user who uploaded this attachment can delete it."
             );
         }
 

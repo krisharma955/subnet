@@ -166,7 +166,7 @@ public class PersonalCalendarServiceImpl implements PersonalCalendarService {
     private void validateEventTime(Instant startAt, Instant endAt) {
         if (startAt == null || endAt == null || !endAt.isAfter(startAt)) {
             throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "Event end time must be after start time"
+                    ErrorCode.INVALID_EVENT_TIME_RANGE, "Event end time must be after start time."
             );
         }
     }

@@ -12,6 +12,7 @@ import com.k955.subnet.entity.WorkspaceMember;
 import com.k955.subnet.enums.WorkspaceInvitation.WorkspaceInvitationStatus;
 import com.k955.subnet.enums.WorkspaceMember.Role;
 import com.k955.subnet.exception.BadRequestException;
+import com.k955.subnet.exception.ConflictException;
 import com.k955.subnet.exception.ErrorCode;
 import com.k955.subnet.exception.ForbiddenException;
 import com.k955.subnet.exception.ResourceNotFoundException;
@@ -61,14 +62,14 @@ public class WorkspaceInvitationServiceImpl implements WorkspaceInvitationServic
 
         if(!rolePolicy.canInvite(workspaceMember.getRole(), workspaceInvitationRequest.role())) {
             throw new ForbiddenException(
-                    ErrorCode.FORBIDDEN,
+                    ErrorCode.WORKSPACE_ROLE_REQUIRED,
                     "You are not allowed to invite users with this role"
             );
         }
 
         boolean alreadyMember = workspaceMemberRepository.existsByWorkspaceIdAndUserEmail(workspaceId, workspaceInvitationRequest.email());
         if(alreadyMember) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "User is already a member of this Workspace");
+            throw new ConflictException(ErrorCode.ALREADY_A_MEMBER, "This user is already a member of the workspace.");
         }
 
         Workspace workspace = workspaceRepository.findById(workspaceId)
@@ -130,7 +131,7 @@ public class WorkspaceInvitationServiceImpl implements WorkspaceInvitationServic
                 ));
 
         if(!workspaceInvitation.getEmail().equals(user.getEmail())) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The Invitation was send to a different user.");
+            throw new BadRequestException(ErrorCode.INVALID_INVITATION, "This invitation was issued to a different account.");
         }
 
         if(workspaceInvitation.getStatus() != WorkspaceInvitationStatus.PENDING) {
@@ -146,7 +147,7 @@ public class WorkspaceInvitationServiceImpl implements WorkspaceInvitationServic
 
         boolean alreadyMember = workspaceMemberRepository.existsByWorkspaceIdAndUserEmail(workspaceId, user.getEmail());
         if(alreadyMember) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "You are already a member of this Workspace");
+            throw new ConflictException(ErrorCode.ALREADY_A_MEMBER, "You are already a member of this workspace.");
         }
 
         Workspace workspace = workspaceRepository.findById(workspaceId)
@@ -198,7 +199,7 @@ public class WorkspaceInvitationServiceImpl implements WorkspaceInvitationServic
                 ));
 
         if(!workspaceInvitation.getEmail().equals(user.getEmail())) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The Invitation was send to a different user.");
+            throw new BadRequestException(ErrorCode.INVALID_INVITATION, "This invitation was issued to a different account.");
         }
 
         if(workspaceInvitation.getStatus() != WorkspaceInvitationStatus.PENDING) {
@@ -214,7 +215,7 @@ public class WorkspaceInvitationServiceImpl implements WorkspaceInvitationServic
 
         boolean alreadyMember = workspaceMemberRepository.existsByWorkspaceIdAndUserEmail(workspaceId, user.getEmail());
         if(alreadyMember) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "You are already a member of this Workspace");
+            throw new ConflictException(ErrorCode.ALREADY_A_MEMBER, "You are already a member of this workspace.");
         }
 
         workspaceInvitation.setStatus(WorkspaceInvitationStatus.REJECTED);

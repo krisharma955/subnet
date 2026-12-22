@@ -8,7 +8,6 @@ import com.k955.subnet.entity.User;
 import com.k955.subnet.entity.Workspace;
 import com.k955.subnet.enums.Notification.NotificationReferenceType;
 import com.k955.subnet.enums.Notification.Type;
-import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.mapper.NotificationMapper;
@@ -59,7 +58,7 @@ public class NotificationServiceImpl implements NotificationService {
                 ));
 
         if(!notification.getRecipient().getId().equals(userId)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Notification Not Found!");
+            throw new ResourceNotFoundException(ErrorCode.NOTIFICATION_NOT_FOUND, "Notification not found.");
         }
 
         return notificationMapper.toNotificationResponse(notification);
@@ -84,7 +83,7 @@ public class NotificationServiceImpl implements NotificationService {
                 ));
 
         if(!notification.getRecipient().getId().equals(userId)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Notification Not Found!");
+            throw new ResourceNotFoundException(ErrorCode.NOTIFICATION_NOT_FOUND, "Notification not found.");
         }
 
         notification.setRead(true);
@@ -116,7 +115,7 @@ public class NotificationServiceImpl implements NotificationService {
                 ));
 
         if(!notification.getRecipient().getId().equals(userId)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Notification Not Found!");
+            throw new ResourceNotFoundException(ErrorCode.NOTIFICATION_NOT_FOUND, "Notification not found.");
         }
 
         notificationRepository.delete(notification);

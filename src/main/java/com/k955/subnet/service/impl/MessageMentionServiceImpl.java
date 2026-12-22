@@ -2,8 +2,8 @@ package com.k955.subnet.service.impl;
 
 import com.k955.subnet.dtos.Message.MemberMentionSuggestionResponse;
 import com.k955.subnet.dtos.Message.MessageResponse;
-import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ForbiddenException;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.mapper.MessageMapper;
 import com.k955.subnet.repository.ChannelMemberRepository;
@@ -37,7 +37,7 @@ public class MessageMentionServiceImpl implements MessageMentionService {
     public List<MemberMentionSuggestionResponse> searchChannelMembers(UUID channelId, String query) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
         if (!channelMemberRepository.existsByChannelIdAndUserId(channelId, userId)) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Only Channel Members can search mentions.");
+            throw new ForbiddenException(ErrorCode.MESSAGE_ACCESS_DENIED, "You do not have access to this channel.");
         }
 
         if (query == null || query.isBlank() || !USERNAME_QUERY.matcher(query.trim()).matches()) {

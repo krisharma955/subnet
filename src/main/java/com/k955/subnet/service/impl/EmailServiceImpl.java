@@ -1,12 +1,15 @@
 package com.k955.subnet.service.impl;
 
 import com.k955.subnet.enums.WorkspaceMember.Role;
+import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ExternalServiceException;
 import com.k955.subnet.service.EmailService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.http.HttpStatus;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
@@ -82,7 +85,8 @@ public class EmailServiceImpl implements EmailService {
             helper.setText(text, html);
             javaMailSender.send(mimeMessage);
         } catch (MessagingException | UnsupportedEncodingException exception) {
-            throw new IllegalStateException("Unable to create workspace invitation email.", exception);
+            throw new ExternalServiceException(ErrorCode.EMAIL_DELIVERY_FAILED, HttpStatus.SERVICE_UNAVAILABLE,
+                    "Email delivery is temporarily unavailable. Try again later.", exception);
         }
     }
 

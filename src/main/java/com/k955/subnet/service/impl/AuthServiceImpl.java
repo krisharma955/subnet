@@ -10,6 +10,7 @@ import com.k955.subnet.enums.User.UserStatus;
 import com.k955.subnet.enums.UserProfile.AvatarType;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ConflictException;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.mapper.UserMapper;
 import com.k955.subnet.repository.UserProfileRepository;
@@ -40,7 +41,7 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public AuthResponse signup(SignupRequest signupRequest) {
         boolean exists = userRepository.existsByEmail(signupRequest.email());
-        if(exists) throw new BadRequestException(ErrorCode.USER_ALREADY_EXISTS, "An account with this email already exists.");
+        if(exists) throw new ConflictException(ErrorCode.USER_ALREADY_EXISTS, "An account with this email already exists.");
 
         User user = User.builder()
                 .name(signupRequest.name())

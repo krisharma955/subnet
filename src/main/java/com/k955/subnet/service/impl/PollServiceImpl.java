@@ -11,6 +11,8 @@ import com.k955.subnet.entity.User;
 import com.k955.subnet.enums.Poll.Status;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ErrorCode;
+import com.k955.subnet.exception.ForbiddenException;
+import com.k955.subnet.exception.ConflictException;
 import com.k955.subnet.exception.ResourceNotFoundException;
 import com.k955.subnet.mapper.PollMapper;
 import com.k955.subnet.mapper.PollOptionMapper;
@@ -48,7 +50,7 @@ public class PollServiceImpl implements PollService {
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel.");
         }
 
         User user = userRepository.findById(userId)
@@ -87,7 +89,7 @@ public class PollServiceImpl implements PollService {
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel.");
         }
 
         return pollRepository
@@ -102,7 +104,7 @@ public class PollServiceImpl implements PollService {
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel.");
         }
 
         Poll poll = pollRepository.findById(pollId)
@@ -111,9 +113,7 @@ public class PollServiceImpl implements PollService {
                 ));
 
         if (!poll.getChannel().getId().equals(channelId)) {
-            throw new BadRequestException(
-                    ErrorCode.BAD_REQUEST, "The Poll does not belong to this channel."
-            );
+            throw new ResourceNotFoundException(ErrorCode.POLL_NOT_FOUND, "Poll not found.");
         }
 
         return pollMapper.toPollResponse(poll);
@@ -131,19 +131,19 @@ public class PollServiceImpl implements PollService {
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel.");
         }
 
         if(!poll.getChannel().getId().equals(channelId)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The Poll Details can't be loaded at the moment. Try Later!");
+            throw new ResourceNotFoundException(ErrorCode.POLL_NOT_FOUND, "Poll not found.");
         }
 
         if(!poll.getCreatedBy().getId().equals(userId)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "You cannot update Poll Details.");
+            throw new ForbiddenException(ErrorCode.ACCESS_DENIED, "Only the poll creator can update this poll.");
         }
 
         if(poll.getStatus().equals(Status.CLOSED)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The Poll has been closed and cannot be updated now.");
+            throw new ConflictException(ErrorCode.POLL_CLOSED, "A closed poll cannot be updated.");
         }
 
         if(updatePollRequest.question() != null && !updatePollRequest.question().isBlank()) {
@@ -167,15 +167,15 @@ public class PollServiceImpl implements PollService {
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel.");
         }
 
         if(!poll.getChannel().getId().equals(channelId)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The Poll Details can't be loaded at the moment. Try Later!");
+            throw new ResourceNotFoundException(ErrorCode.POLL_NOT_FOUND, "Poll not found.");
         }
 
         if(!poll.getCreatedBy().getId().equals(userId)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "You're not authorized to close this Poll.");
+            throw new ForbiddenException(ErrorCode.ACCESS_DENIED, "Only the poll creator can close this poll.");
         }
 
         poll.setStatus(Status.CLOSED);
@@ -197,15 +197,15 @@ public class PollServiceImpl implements PollService {
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(channelId, userId);
         if(!isChannelMember) {
-            throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Your Channel Membership was not found.");
+            throw new ForbiddenException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "You do not have access to this channel.");
         }
 
         if(!poll.getChannel().getId().equals(channelId)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "The Poll Details can't be loaded at the moment. Try Later!");
+            throw new ResourceNotFoundException(ErrorCode.POLL_NOT_FOUND, "Poll not found.");
         }
 
         if(!poll.getCreatedBy().getId().equals(userId)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "You're not authorized to delete this Poll.");
+            throw new ForbiddenException(ErrorCode.ACCESS_DENIED, "Only the poll creator can delete this poll.");
         }
 
         pollRepository.delete(poll);
