@@ -1,7 +1,7 @@
 package com.k955.subnet.config;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.k955.subnet.exception.BadRequestException;
 import com.k955.subnet.exception.ConflictException;
 import com.k955.subnet.exception.ErrorCode;
@@ -38,17 +38,17 @@ public class ApiStompErrorHandler extends StompSubProtocolErrorHandler {
             StompHeaderAccessor clientHeaderAccessor
     ) {
         StompFailure failure = resolve(exception);
-        if (failure.status().is5xxServerError()) {
+        if (failure.status() >= 500) {
             log.error("WebSocket command failed: code={}, traceId={}", failure.code(), failure.traceId(), exception);
         } else {
             log.debug("WebSocket command rejected: status={}, code={}, traceId={}",
-                    failure.status().value(), failure.code(), failure.traceId());
+                    failure.status(), failure.code(), failure.traceId());
         }
         errorHeaderAccessor.setMessage(failure.message());
         errorHeaderAccessor.setContentType(MimeTypeUtils.APPLICATION_JSON);
         try {
             return MessageBuilder.createMessage(objectMapper.writeValueAsBytes(failure), errorHeaderAccessor.getMessageHeaders());
-        } catch (JsonProcessingException serializationException) {
+        } catch (JacksonException serializationException) {
             log.error("Could not serialize WebSocket error response", serializationException);
             return super.handleInternal(errorHeaderAccessor, errorPayload, exception, clientHeaderAccessor);
         }

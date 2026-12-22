@@ -9,6 +9,7 @@ import com.k955.subnet.repository.MeetingReminderDeliveryRepository;
 import com.k955.subnet.repository.WorkspaceMemberRepository;
 import com.k955.subnet.service.MeetingReminderService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class MeetingReminderServiceImpl implements MeetingReminderService {
 
     private static final int REMINDER_OFFSET_MINUTES = 10;
@@ -77,7 +79,8 @@ public class MeetingReminderServiceImpl implements MeetingReminderService {
                     try {
                         deliveryProcessor.process(delivery.getId());
                     } catch (RuntimeException exception) {
-                        deliveryProcessor.recordFailure(delivery.getId(), exception.getMessage());
+                        log.error("Meeting reminder delivery failed: deliveryId={}", delivery.getId(), exception);
+                        deliveryProcessor.recordFailure(delivery.getId());
                     }
                 });
     }

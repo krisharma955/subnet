@@ -14,11 +14,14 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class MeetingReminderDeliveryProcessor {
+
+    private static final int MAX_ATTEMPTS = 5;
 
     private final MeetingReminderDeliveryRepository meetingReminderDeliveryRepository;
     private final WorkspaceMemberRepository workspaceMemberRepository;
@@ -26,9 +29,16 @@ public class MeetingReminderDeliveryProcessor {
 
     @Transactional
     public void process(UUID deliveryId) {
+        int claimed = meetingReminderDeliveryRepository.claimIfDue(
+                deliveryId,
+                List.of(Status.PENDING, Status.FAILED),
+                Status.PROCESSING,
+                Instant.now()
+        );
+        if (claimed != 1) return;
+
         MeetingReminderDelivery delivery = meetingReminderDeliveryRepository.findById(deliveryId).orElse(null);
-        if (delivery == null || (delivery.getStatus() != Status.PENDING && delivery.getStatus() != Status.FAILED)) return;
-        if (delivery.getScheduledAt().isAfter(Instant.now())) return;
+        if (delivery == null) return;
 
         if (delivery.getMeeting().getStatus() != MeetingStatus.SCHEDULED
                 || !workspaceMemberRepository.existsByWorkspaceIdAndUserId(
@@ -57,16 +67,20 @@ public class MeetingReminderDeliveryProcessor {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void recordFailure(UUID deliveryId, String error) {
+    public void recordFailure(UUID deliveryId) {
         MeetingReminderDelivery delivery = meetingReminderDeliveryRepository.findById(deliveryId).orElse(null);
         if (delivery == null || delivery.getStatus() == Status.CANCELLED || delivery.getStatus() == Status.SENT) return;
 
         int attempts = delivery.getAttempts() + 1;
-        long delaySeconds = Math.min(3600, 30L * (1L << Math.min(attempts - 1, 6)));
         delivery.setAttempts(attempts);
-        delivery.setLastError(error == null ? "Unknown delivery error" : error);
-        delivery.setScheduledAt(Instant.now().plusSeconds(delaySeconds));
-        delivery.setStatus(Status.FAILED);
+        delivery.setLastError("Reminder notification delivery failed.");
+        if (attempts >= MAX_ATTEMPTS) {
+            delivery.setStatus(Status.ABANDONED);
+        } else {
+            long delaySeconds = Math.min(3600, 30L * (1L << Math.min(attempts - 1, 6)));
+            delivery.setScheduledAt(Instant.now().plusSeconds(delaySeconds));
+            delivery.setStatus(Status.FAILED);
+        }
         meetingReminderDeliveryRepository.save(delivery);
     }
 }

@@ -1,6 +1,6 @@
 package com.k955.subnet.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.k955.subnet.exception.ErrorCode;
 import com.k955.subnet.exception.ExceptionResponseFactory;
 import jakarta.servlet.ServletException;

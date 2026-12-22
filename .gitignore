@@ -4,6 +4,8 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 
+.env
+.env.example
 docker-compose.yaml
 src/main/resources/application.yaml
 
