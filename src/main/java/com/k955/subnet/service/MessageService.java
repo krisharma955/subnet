@@ -26,7 +26,11 @@ public interface MessageService {
 
     MessageResponse updateMessageById(UUID messageId, UpdateMessageRequest updateMessageRequest);
 
+    MessageResponse updateMessageFromWebSocket(UUID channelId, UUID messageId, UpdateMessageRequest request, String userEmail);
+
     void deleteMessageById(UUID messageId);
+
+    void deleteMessageFromWebSocket(UUID channelId, UUID messageId, String userEmail);
 
     MessageResponse replyToMessage(UUID messageId, @Valid MessageRequest messageRequest);
 
@@ -38,7 +42,11 @@ public interface MessageService {
 
     MessageReactionResponse addMessageReaction(UUID messageId, @Valid MessageReactionRequest messageReactionRequest);
 
+    MessageReactionResponse addMessageReactionFromWebSocket(UUID channelId, UUID messageId, MessageReactionRequest request, String userEmail);
+
     void removeMessageReaction(UUID messageId);
+
+    void removeMessageReactionFromWebSocket(UUID channelId, UUID messageId, String userEmail);
 
     List<MessageReactionResponse> getMessageReactions(UUID messageId);
 

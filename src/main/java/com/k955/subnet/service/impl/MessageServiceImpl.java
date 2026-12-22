@@ -15,6 +15,7 @@ import com.k955.subnet.repository.*;
 import com.k955.subnet.security.JwtAuthUtil;
 import com.k955.subnet.service.MessageService;
 import com.k955.subnet.service.NotificationService;
+import com.k955.subnet.dtos.Message.ChatMessageEvent;
 import com.k955.subnet.enums.Notification.NotificationReferenceType;
 import com.k955.subnet.enums.Notification.Type;
 import com.k955.subnet.specification.MessageSearchSpecification;
@@ -49,6 +50,7 @@ public class MessageServiceImpl implements MessageService {
     private final MessageMentionRepository messageMentionRepository;
     private final UserProfileRepository userProfileRepository;
     private final NotificationService notificationService;
+    private final ChatEventPublisher chatEventPublisher;
 
     @Override
     @Transactional
@@ -88,8 +90,9 @@ public class MessageServiceImpl implements MessageService {
         Message savedMessage = messageRepository.save(message);
         persistMentions(savedMessage, messageRequest.content(), messageRequest.mentions());
         notifyMessageRecipients(savedMessage, user, null);
-
-        return messageMapper.toMessageResponse(savedMessage);
+        MessageResponse response = messageMapper.toMessageResponse(savedMessage);
+        chatEventPublisher.publish(ChatMessageEvent.Type.MESSAGE_CREATED, channelId, savedMessage.getId(), userId, response);
+        return response;
     }
 
     @Override
@@ -124,6 +127,17 @@ public class MessageServiceImpl implements MessageService {
     @Transactional
     public MessageResponse updateMessageById(UUID messageId, UpdateMessageRequest updateMessageRequest) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
+        return updateMessage(messageId, updateMessageRequest, userId, null);
+    }
+
+    @Override
+    @Transactional
+    public MessageResponse updateMessageFromWebSocket(UUID channelId, UUID messageId, UpdateMessageRequest request, String userEmail) {
+        User user = userRepository.findByEmail(userEmail).orElseThrow(() -> new ResourceNotFoundException(ErrorCode.USER_NOT_FOUND, "User not found."));
+        return updateMessage(messageId, request, user.getId(), channelId);
+    }
+
+    private MessageResponse updateMessage(UUID messageId, UpdateMessageRequest updateMessageRequest, UUID userId, UUID expectedChannelId) {
 
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -131,6 +145,7 @@ public class MessageServiceImpl implements MessageService {
                 ));
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(message.getChannel().getId(), userId);
+        if (expectedChannelId != null && !message.getChannel().getId().equals(expectedChannelId)) throw new ResourceNotFoundException(ErrorCode.MESSAGE_NOT_FOUND, "The message can't be loaded at the moment.");
         if(!isChannelMember) throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Only Channel Members can access messages.");
 
         if(!message.getSender().getId().equals(userId)) {
@@ -149,13 +164,26 @@ public class MessageServiceImpl implements MessageService {
 
         Message savedMessage = messageRepository.save(message);
 
-        return messageMapper.toMessageResponse(savedMessage);
+        MessageResponse response = messageMapper.toMessageResponse(savedMessage);
+        chatEventPublisher.publish(ChatMessageEvent.Type.MESSAGE_UPDATED, message.getChannel().getId(), messageId, userId, response);
+        return response;
     }
 
     @Override
     @Transactional
     public void deleteMessageById(UUID messageId) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
+        deleteMessage(messageId, userId, null);
+    }
+
+    @Override
+    @Transactional
+    public void deleteMessageFromWebSocket(UUID channelId, UUID messageId, String userEmail) {
+        User user = userRepository.findByEmail(userEmail).orElseThrow(() -> new ResourceNotFoundException(ErrorCode.USER_NOT_FOUND, "User not found."));
+        deleteMessage(messageId, user.getId(), channelId);
+    }
+
+    private void deleteMessage(UUID messageId, UUID userId, UUID expectedChannelId) {
 
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -163,13 +191,16 @@ public class MessageServiceImpl implements MessageService {
                 ));
 
         boolean isChannelMember = channelMemberRepository.existsByChannelIdAndUserId(message.getChannel().getId(), userId);
+        if (expectedChannelId != null && !message.getChannel().getId().equals(expectedChannelId)) throw new ResourceNotFoundException(ErrorCode.MESSAGE_NOT_FOUND, "The message can't be loaded at the moment.");
         if(!isChannelMember) throw new BadRequestException(ErrorCode.CHANNEL_MEMBERSHIP_NOT_FOUND, "Only Channel Members can access messages.");
 
         if(!message.getSender().getId().equals(userId)) {
             throw new BadRequestException(ErrorCode.INVALID_REQUEST, "Only the sender can delete their messages");
         }
 
+        UUID channelId = message.getChannel().getId();
         messageRepository.delete(message);
+        chatEventPublisher.publish(ChatMessageEvent.Type.MESSAGE_DELETED, channelId, messageId, userId, null);
     }
 
     @Override
@@ -231,8 +262,9 @@ public class MessageServiceImpl implements MessageService {
         Message savedReply = messageRepository.save(reply);
         persistMentions(savedReply, messageRequest.content(), messageRequest.mentions());
         notifyMessageRecipients(savedReply, user, message.getSender());
-
-        return messageMapper.toMessageResponse(savedReply);
+        MessageResponse response = messageMapper.toMessageResponse(savedReply);
+        chatEventPublisher.publish(ChatMessageEvent.Type.MESSAGE_REPLY_CREATED, message.getChannel().getId(), savedReply.getId(), userId, response);
+        return response;
     }
 
     private void persistMentions(Message message, String content, List<String> usernames) {
@@ -323,6 +355,17 @@ public class MessageServiceImpl implements MessageService {
     @Transactional
     public MessageReactionResponse addMessageReaction(UUID messageId, MessageReactionRequest messageReactionRequest) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
+        return addReaction(messageId, messageReactionRequest, userId, null);
+    }
+
+    @Override
+    @Transactional
+    public MessageReactionResponse addMessageReactionFromWebSocket(UUID channelId, UUID messageId, MessageReactionRequest request, String userEmail) {
+        User user = userRepository.findByEmail(userEmail).orElseThrow(() -> new ResourceNotFoundException(ErrorCode.USER_NOT_FOUND, "User not found."));
+        return addReaction(messageId, request, user.getId(), channelId);
+    }
+
+    private MessageReactionResponse addReaction(UUID messageId, MessageReactionRequest messageReactionRequest, UUID userId, UUID expectedChannelId) {
 
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -331,6 +374,7 @@ public class MessageServiceImpl implements MessageService {
 
         boolean isChannelMember = channelMemberRepository
                 .existsByChannelIdAndUserId(message.getChannel().getId(), userId);
+        if (expectedChannelId != null && !message.getChannel().getId().equals(expectedChannelId)) throw new ResourceNotFoundException(ErrorCode.MESSAGE_NOT_FOUND, "The message can't be loaded at the moment.");
         if(!isChannelMember) {
             throw new BadRequestException(ErrorCode.FORBIDDEN, "Only Channel Members can access the chat");
         }
@@ -342,9 +386,13 @@ public class MessageServiceImpl implements MessageService {
                             ErrorCode.MESSAGE_REACTION_NOT_FOUND, "No Message Reaction found!"
                     ));
 
+            boolean changed = !messageReaction.getEmoji().equals(messageReactionRequest.emoji());
             messageReaction.setEmoji(messageReactionRequest.emoji());
             messageReactionRepository.save(messageReaction);
-            return messageReactionMapper.toMessageReactionResponse(messageReaction);
+            MessageReactionResponse response = messageReactionMapper.toMessageReactionResponse(messageReaction);
+            chatEventPublisher.publish(changed ? ChatMessageEvent.Type.REACTION_UPDATED : ChatMessageEvent.Type.REACTION_ADDED,
+                    message.getChannel().getId(), messageId, userId, response);
+            return response;
         }
 
         User user = userRepository.findById(userId)
@@ -359,13 +407,26 @@ public class MessageServiceImpl implements MessageService {
                 .build();
         MessageReaction saved = messageReactionRepository.save(messageReaction);
 
-        return messageReactionMapper.toMessageReactionResponse(saved);
+        MessageReactionResponse response = messageReactionMapper.toMessageReactionResponse(saved);
+        chatEventPublisher.publish(ChatMessageEvent.Type.REACTION_ADDED, message.getChannel().getId(), messageId, userId, response);
+        return response;
     }
 
     @Override
     @Transactional
     public void removeMessageReaction(UUID messageId) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
+        removeReaction(messageId, userId, null);
+    }
+
+    @Override
+    @Transactional
+    public void removeMessageReactionFromWebSocket(UUID channelId, UUID messageId, String userEmail) {
+        User user = userRepository.findByEmail(userEmail).orElseThrow(() -> new ResourceNotFoundException(ErrorCode.USER_NOT_FOUND, "User not found."));
+        removeReaction(messageId, user.getId(), channelId);
+    }
+
+    private void removeReaction(UUID messageId, UUID userId, UUID expectedChannelId) {
 
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -374,6 +435,7 @@ public class MessageServiceImpl implements MessageService {
 
         boolean isChannelMember = channelMemberRepository
                 .existsByChannelIdAndUserId(message.getChannel().getId(), userId);
+        if (expectedChannelId != null && !message.getChannel().getId().equals(expectedChannelId)) throw new ResourceNotFoundException(ErrorCode.MESSAGE_NOT_FOUND, "The message can't be loaded at the moment.");
         if(!isChannelMember) {
             throw new BadRequestException(ErrorCode.FORBIDDEN, "Only Channel Members can access the chat");
         }
@@ -384,6 +446,8 @@ public class MessageServiceImpl implements MessageService {
                 ));
 
         messageReactionRepository.delete(messageReaction);
+        chatEventPublisher.publish(ChatMessageEvent.Type.REACTION_REMOVED, message.getChannel().getId(), messageId, userId,
+                messageReactionMapper.toMessageReactionResponse(messageReaction));
     }
 
     @Override

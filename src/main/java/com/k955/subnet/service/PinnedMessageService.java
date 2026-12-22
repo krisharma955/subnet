@@ -10,7 +10,11 @@ public interface PinnedMessageService {
 
     PinnedMessageResponse pinMessage(UUID channelId, UUID messageId);
 
+    PinnedMessageResponse pinMessageFromWebSocket(UUID channelId, UUID messageId, String userEmail);
+
     void unpinMessage(UUID channelId, UUID messageId);
+
+    void unpinMessageFromWebSocket(UUID channelId, UUID messageId, String userEmail);
 
     Page<PinnedMessageResponse> getPinnedMessages(UUID channelId, Pageable pageable);
 

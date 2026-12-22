@@ -1,6 +1,7 @@
 package com.k955.subnet.service.impl;
 
 import com.k955.subnet.dtos.MessageAttachment.MessageAttachmentResponse;
+import com.k955.subnet.dtos.Message.ChatMessageEvent;
 import com.k955.subnet.entity.Message;
 import com.k955.subnet.entity.MessageAttachment;
 import com.k955.subnet.entity.User;
@@ -41,6 +42,7 @@ public class MessageAttachmentServiceImpl implements MessageAttachmentService {
     private final UserRepository userRepository;
     private final MessageAttachmentMapper messageAttachmentMapper;
     private final JwtAuthUtil jwtAuthUtil;
+    private final ChatEventPublisher chatEventPublisher;
 
     @Override
     @Transactional
@@ -96,9 +98,11 @@ public class MessageAttachmentServiceImpl implements MessageAttachmentService {
 
             List<MessageAttachment> savedAttachments = messageAttachmentRepository.saveAllAndFlush(messageAttachmentList);
 
-            return savedAttachments.stream()
+            List<MessageAttachmentResponse> responses = savedAttachments.stream()
                     .map(messageAttachmentMapper::toMessageAttachmentResponse)
                     .toList();
+            chatEventPublisher.publish(ChatMessageEvent.Type.ATTACHMENT_ADDED, message.getChannel().getId(), messageId, userId, responses);
+            return responses;
 
         } catch (Exception e) {
             uploadedKeys.forEach(key -> {
@@ -227,10 +231,15 @@ public class MessageAttachmentServiceImpl implements MessageAttachmentService {
         }
 
         String objectKey = messageAttachment.getObjectKey();
+        UUID channelId = messageAttachment.getMessage().getChannel().getId();
+        UUID messageId = messageAttachment.getMessage().getId();
+        UUID actorId = userId;
+        MessageAttachmentResponse response = messageAttachmentMapper.toMessageAttachmentResponse(messageAttachment);
 
         s3StorageService.deleteFile(objectKey);
 
         messageAttachmentRepository.delete(messageAttachment);
+        chatEventPublisher.publish(ChatMessageEvent.Type.ATTACHMENT_REMOVED, channelId, messageId, actorId, response);
     }
 
 }

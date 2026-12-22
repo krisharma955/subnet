@@ -2,6 +2,7 @@ package com.k955.subnet.service.impl;
 
 import com.k955.subnet.Util.RolePolicy;
 import com.k955.subnet.dtos.PinnedMessage.PinnedMessageResponse;
+import com.k955.subnet.dtos.Message.ChatMessageEvent;
 import com.k955.subnet.entity.*;
 import com.k955.subnet.enums.ChannelMember.Role;
 import com.k955.subnet.exception.BadRequestException;
@@ -31,11 +32,23 @@ public class PinnedMessageServiceImpl implements PinnedMessageService {
     private final JwtAuthUtil jwtAuthUtil;
     private final UserRepository userRepository;
     private final RolePolicy rolePolicy;
+    private final ChatEventPublisher chatEventPublisher;
 
     @Override
     @Transactional
     public PinnedMessageResponse pinMessage(UUID channelId, UUID messageId) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
+        return pinMessage(channelId, messageId, userId);
+    }
+
+    @Override
+    @Transactional
+    public PinnedMessageResponse pinMessageFromWebSocket(UUID channelId, UUID messageId, String userEmail) {
+        UUID userId = userRepository.findByEmail(userEmail).orElseThrow(() -> new ResourceNotFoundException(ErrorCode.USER_NOT_FOUND, "User not found.")).getId();
+        return pinMessage(channelId, messageId, userId);
+    }
+
+    private PinnedMessageResponse pinMessage(UUID channelId, UUID messageId, UUID userId) {
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -84,13 +97,26 @@ public class PinnedMessageServiceImpl implements PinnedMessageService {
                 .build();
         PinnedMessage saved = pinnedMessageRepository.save(pinnedMessage);
 
-        return pinnedMessageMapper.toPinnedMessageResponse(saved);
+        PinnedMessageResponse response = pinnedMessageMapper.toPinnedMessageResponse(saved);
+        chatEventPublisher.publish(ChatMessageEvent.Type.MESSAGE_PINNED, channelId, messageId, userId, response);
+        return response;
     }
 
     @Override
     @Transactional
     public void unpinMessage(UUID channelId, UUID messageId) {
         UUID userId = jwtAuthUtil.getCurrentUserId();
+        unpinMessage(channelId, messageId, userId);
+    }
+
+    @Override
+    @Transactional
+    public void unpinMessageFromWebSocket(UUID channelId, UUID messageId, String userEmail) {
+        UUID userId = userRepository.findByEmail(userEmail).orElseThrow(() -> new ResourceNotFoundException(ErrorCode.USER_NOT_FOUND, "User not found.")).getId();
+        unpinMessage(channelId, messageId, userId);
+    }
+
+    private void unpinMessage(UUID channelId, UUID messageId, UUID userId) {
 
         ChannelMember channelMember = channelMemberRepository.findByChannelIdAndUserId(channelId, userId)
                 .orElseThrow(() -> new BadRequestException(
@@ -113,6 +139,7 @@ public class PinnedMessageServiceImpl implements PinnedMessageService {
         }
 
         pinnedMessageRepository.delete(pinnedMessage);
+        chatEventPublisher.publish(ChatMessageEvent.Type.MESSAGE_UNPINNED, channelId, messageId, userId, null);
     }
 
     @Override

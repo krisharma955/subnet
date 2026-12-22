@@ -43,6 +43,10 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
             Pattern.compile("^/app/channels/([0-9a-fA-F-]{36})/messages$");
     private static final Pattern CHANNEL_REPLY_SEND_PATTERN =
             Pattern.compile("^/app/channels/([0-9a-fA-F-]{36})/messages/([0-9a-fA-F-]{36})/replies$");
+    private static final Pattern CHANNEL_MESSAGE_ACTION_PATTERN =
+            Pattern.compile("^/app/channels/([0-9a-fA-F-]{36})/messages/([0-9a-fA-F-]{36})/(edit|delete|reactions|reactions/remove|pin|pin/remove)$");
+    private static final Pattern CHANNEL_TYPING_PATTERN =
+            Pattern.compile("^/app/channels/([0-9a-fA-F-]{36})/typing$");
 
     private final JwtAuthUtil jwtAuthUtil;
     private final UserRepository userRepository;
@@ -165,6 +169,22 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
                     .map(message -> message.getChannel().getId().equals(channelId))
                     .orElse(false);
             if (!parentInChannel) throw new MessageDeliveryException("Reply parent not found in channel.");
+            return;
+        }
+        matcher = CHANNEL_MESSAGE_ACTION_PATTERN.matcher(destination);
+        if (matcher.matches()) {
+            UUID channelId = UUID.fromString(matcher.group(1));
+            UUID messageId = UUID.fromString(matcher.group(2));
+            requireChannelMember(channelId, principal);
+            boolean messageInChannel = messageRepository.findById(messageId)
+                    .map(message -> message.getChannel().getId().equals(channelId))
+                    .orElse(false);
+            if (!messageInChannel) throw new MessageDeliveryException("Message not found in channel.");
+            return;
+        }
+        matcher = CHANNEL_TYPING_PATTERN.matcher(destination);
+        if (matcher.matches()) {
+            requireChannelMember(UUID.fromString(matcher.group(1)), principal);
             return;
         }
         throw new MessageDeliveryException("Unsupported or unauthorized WebSocket destination: " + destination);
