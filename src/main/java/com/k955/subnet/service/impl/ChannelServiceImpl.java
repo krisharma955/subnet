@@ -96,6 +96,8 @@ public class ChannelServiceImpl implements ChannelService {
                 .build();
         channelMemberRepository.save(channelMember);
 
+        if (saved.getType() == Type.PRIVATE) provisionWorkspaceOwners(saved);
+
         return channelMapper.toChannelResponse(saved);
     }
 
@@ -150,6 +152,7 @@ public class ChannelServiceImpl implements ChannelService {
         }
 
         Channel saved = channelRepository.save(channel);
+        if (saved.getType() == Type.PRIVATE) provisionWorkspaceOwners(saved);
 
         return channelMapper.toChannelResponse(saved);
     }
@@ -508,8 +511,8 @@ public class ChannelServiceImpl implements ChannelService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         ErrorCode.WORKSPACE_MEMBER_NOT_FOUND, "Your Membership related to this Workspace was not found."
                 ));
-        if (membership.getRole() != Role.OWNER && membership.getRole() != Role.ADMIN) {
-            throw new ForbiddenException(ErrorCode.FORBIDDEN, "Only workspace owners and admins can review requests across the workspace.");
+        if (membership.getRole() != Role.OWNER) {
+            throw new ForbiddenException(ErrorCode.FORBIDDEN, "Only workspace owners can review requests across the workspace.");
         }
         return channelJoinRequestRepository.findAllByWorkspaceIdAndStatus(workspaceId, Status.PENDING, pageable)
                 .map(this::toReviewResponse);
@@ -539,17 +542,28 @@ public class ChannelServiceImpl implements ChannelService {
     }
 
     private void requireCanReviewRequests(Channel channel, UUID userId) {
-        boolean workspaceApprover = workspaceMemberRepository
+        boolean workspaceOwner = workspaceMemberRepository
                 .findByWorkspaceIdAndUserId(channel.getWorkspace().getId(), userId)
-                .map(membership -> membership.getRole() == Role.OWNER || membership.getRole() == Role.ADMIN)
+                .map(membership -> membership.getRole() == Role.OWNER)
                 .orElse(false);
         boolean channelApprover = channelMemberRepository.findByChannelIdAndUserId(channel.getId(), userId)
                 .map(member -> member.getRole() == com.k955.subnet.enums.ChannelMember.Role.ADMIN
                         || member.getRole() == com.k955.subnet.enums.ChannelMember.Role.MODERATOR)
                 .orElse(false);
-        if (!workspaceApprover && !channelApprover) {
+        if (!workspaceOwner && !channelApprover) {
             throw new ForbiddenException(ErrorCode.FORBIDDEN, "You are not allowed to review requests for this channel.");
         }
+    }
+
+    private void provisionWorkspaceOwners(Channel channel) {
+        workspaceMemberRepository.findAllByWorkspaceIdAndRoleIn(channel.getWorkspace().getId(), List.of(Role.OWNER))
+                .stream()
+                .filter(owner -> !channelMemberRepository.existsByChannelIdAndUserId(channel.getId(), owner.getUser().getId()))
+                .forEach(owner -> channelMemberRepository.save(ChannelMember.builder()
+                        .channel(channel)
+                        .user(owner.getUser())
+                        .role(com.k955.subnet.enums.ChannelMember.Role.MEMBER)
+                        .build()));
     }
 
     private ChannelJoinRequestReviewResponse toReviewResponse(ChannelJoinRequest request) {
@@ -578,7 +592,7 @@ public class ChannelServiceImpl implements ChannelService {
                         || member.getRole() == com.k955.subnet.enums.ChannelMember.Role.MODERATOR)
                 .forEach(member -> recipients.put(member.getUser().getId(), member.getUser()));
         workspaceMemberRepository.findAllByWorkspaceIdAndRoleIn(
-                        request.getChannel().getWorkspace().getId(), List.of(Role.OWNER, Role.ADMIN)
+                        request.getChannel().getWorkspace().getId(), List.of(Role.OWNER)
                 )
                 .forEach(member -> recipients.put(member.getUser().getId(), member.getUser()));
         recipients.remove(actor.getId());
