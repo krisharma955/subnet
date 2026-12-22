@@ -4,10 +4,18 @@ import com.k955.subnet.enums.WorkspaceMember.Role;
 import com.k955.subnet.service.EmailService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
+import jakarta.mail.MessagingException;
+import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.nio.charset.StandardCharsets;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.time.Instant;
 
 @Service
@@ -34,36 +42,64 @@ public class EmailServiceImpl implements EmailService {
             String to, String workspaceName, String inviterName,
             Role role, String inviteLink, Instant expiresAt
     ) {
-        String subject = "You're invited to join " + workspaceName
-                + " on SubNet";
+        String subject = "Invitation to join " + workspaceName + " on SubNet";
+        String formattedExpiry = DateTimeFormatter.ofPattern("MMMM d, yyyy 'at' h:mm a 'UTC'")
+                .withZone(ZoneOffset.UTC)
+                .format(expiresAt);
+        String roleName = switch (role) {
+            case OWNER -> "Workspace owner";
+            case ADMIN -> "Workspace administrator";
+            case MEMBER -> "Workspace member";
+        };
+        String html = loadInvitationTemplate()
+                .replace("{{workspaceName}}", escapeHtml(workspaceName))
+                .replace("{{inviterName}}", escapeHtml(inviterName))
+                .replace("{{roleName}}", escapeHtml(roleName))
+                .replace("{{inviteLink}}", escapeHtml(inviteLink))
+                .replace("{{expiresAt}}", escapeHtml(formattedExpiry));
+        String text = """
+                You’re invited to join %s on SubNet.
 
-        String body = """
-            Hi,
+                %s has invited you to collaborate in the %s workspace.
+                Your role: %s
 
-            %s has invited you to join the "%s" workspace on SubNet.
+                Accept your invitation:
+                %s
 
-            Your assigned role will be: %s
+                This invitation link expires on %s.
 
-            Accept your invitation using the link below:
+                If you weren’t expecting this invitation, you can ignore this email. You won’t be added to the workspace unless you accept.
 
-            %s
+                SubNet Workspace Team
+                """.formatted(workspaceName, inviterName, workspaceName, roleName, inviteLink, formattedExpiry);
 
-            This invitation expires at: %s UTC
+        try {
+            var mimeMessage = javaMailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, StandardCharsets.UTF_8.name());
+            helper.setFrom(senderEmail, "SubNet");
+            helper.setTo(to);
+            helper.setSubject(subject);
+            helper.setText(text, html);
+            javaMailSender.send(mimeMessage);
+        } catch (MessagingException | UnsupportedEncodingException exception) {
+            throw new IllegalStateException("Unable to create workspace invitation email.", exception);
+        }
+    }
 
-            If you weren't expecting this invitation, you can ignore
-            this email.
+    private String loadInvitationTemplate() {
+        try (var inputStream = new ClassPathResource("templates/emails/workspace-invitation.html").getInputStream()) {
+            return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Unable to load workspace invitation email template.", exception);
+        }
+    }
 
-            Thanks,
-            The SubNet Team
-            """.formatted(
-                inviterName,
-                workspaceName,
-                role.name(),
-                inviteLink,
-                expiresAt
-        );
-
-        sendEmail(to, subject, body);
+    private String escapeHtml(String value) {
+        return value.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
     }
 
 }

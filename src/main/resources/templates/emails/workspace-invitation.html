@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="x-apple-disable-message-reformatting">
+    <title>You’re invited to {{workspaceName}} on SubNet</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f3f5f8;font-family:Arial,Helvetica,sans-serif;color:#172033;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">
+    {{inviterName}} invited you to collaborate in {{workspaceName}} on SubNet.
+</div>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#f3f5f8;">
+    <tr>
+        <td align="center" style="padding:36px 16px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:600px;">
+                <tr>
+                    <td style="padding:0 0 20px;text-align:center;">
+                        <span style="font-size:22px;line-height:28px;font-weight:700;letter-spacing:-0.4px;color:#172033;">SubNet</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding:0;background-color:#ffffff;border:1px solid #e4e8ef;border-radius:12px;overflow:hidden;">
+                        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+                            <tr>
+                                <td style="height:5px;background-color:#4357d6;font-size:0;line-height:0;">&nbsp;</td>
+                            </tr>
+                            <tr>
+                                <td style="padding:36px 40px 12px;">
+                                    <p style="margin:0 0 10px;font-size:13px;line-height:20px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:#596579;">Workspace invitation</p>
+                                    <h1 style="margin:0;font-size:28px;line-height:36px;font-weight:700;letter-spacing:-0.6px;color:#172033;">Join {{workspaceName}}</h1>
+                                    <p style="margin:20px 0 0;font-size:16px;line-height:26px;color:#465267;">
+                                        <strong style="color:#172033;">{{inviterName}}</strong> invited you to collaborate with the team on SubNet.
+                                    </p>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="padding:16px 40px 8px;">
+                                    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#f7f8fb;border:1px solid #e8ebf2;border-radius:8px;">
+                                        <tr>
+                                            <td style="padding:16px 18px;">
+                                                <p style="margin:0 0 5px;font-size:12px;line-height:18px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;color:#69758a;">Your workspace role</p>
+                                                <p style="margin:0;font-size:15px;line-height:23px;font-weight:600;color:#172033;">{{roleName}}</p>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td align="left" style="padding:24px 40px 12px;">
+                                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                                        <tr>
+                                            <td align="center" bgcolor="#4357d6" style="border-radius:7px;">
+                                                <a href="{{inviteLink}}" style="display:inline-block;padding:14px 24px;border:1px solid #4357d6;border-radius:7px;font-size:15px;line-height:20px;font-weight:700;text-decoration:none;color:#ffffff;">Accept invitation</a>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="padding:4px 40px 28px;">
+                                    <p style="margin:0;font-size:13px;line-height:21px;color:#69758a;">
+                                        This invitation link expires on <strong style="color:#465267;">{{expiresAt}}</strong>.
+                                    </p>
+                                    <p style="margin:20px 0 6px;font-size:13px;line-height:20px;color:#69758a;">If the button doesn’t work, copy and paste this link into your browser:</p>
+                                    <p style="margin:0;font-size:12px;line-height:19px;word-break:break-all;">
+                                        <a href="{{inviteLink}}" style="color:#4357d6;text-decoration:underline;">{{inviteLink}}</a>
+                                    </p>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="padding:20px 40px;border-top:1px solid #edf0f4;">
+                                    <p style="margin:0;font-size:13px;line-height:21px;color:#69758a;">
+                                        If you weren’t expecting this invitation, you can ignore this email. You won’t be added to the workspace unless you accept.
+                                    </p>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding:20px 12px 0;text-align:center;">
+                        <p style="margin:0;font-size:12px;line-height:19px;color:#8993a3;">Sent by the SubNet Workspace Team</p>
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+</body>
+</html>
